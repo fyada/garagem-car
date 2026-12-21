@@ -189,6 +189,8 @@ const KEY='garagemcar.proto.v4';
 const $=s=>document.querySelector(s);
 let S=null, view='garage', hv='cartela', form=null, toastMsg='', sel={};
 function load(){try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&Array.isArray(j.garage))return {user:j.user||{name:''},garage:j.garage,vehicle:null,records:null}}catch(e){}return fresh()}
+function dedupeG(g){const seen=new Set(),out=[];(g.records||[]).forEach(r=>{const k=[r.type,r.date,r.km,r.place,r.value,r.items,r.nfn,r.liters,r.fuel].join('|');if(seen.has(k))return;seen.add(k);out.push(r)});const n=(g.records||[]).length-out.length;g.records=out;return n}
+function dedupeAll(){return S.garage.reduce((a,g)=>a+dedupeG(g),0)}
 function fresh(){return {user:{name:''},garage:[],vehicle:null,records:null}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify({user:S.user,garage:S.garage}))}catch(e){toast('Não consegui guardar neste navegador (espaço cheio ou bloqueado).')}}
 function enter(id){const g=S.garage.find(x=>x.id===id);if(!g)return;S.vehicle=g.info;S.records=g.records;sel={};view='home';hv='cartela'}
@@ -254,6 +256,7 @@ function slots(){
   }
   return res;
 }
+const civicG10=()=>{const v=S.vehicle||{},t=((v.make||'')+' '+(v.model||'')+' '+(v.version||'')).toLowerCase(),y=Number(v.year);return /civic/.test(t)&&y>=2016&&y<=2021};
 const SRC_M='Manual Honda Civic G10 (ed. 2018), p. 5-7';
 const SRC_C='a confirmar na tabela do manual, p. 5-7';
 const PLAN=[
@@ -277,6 +280,7 @@ const MKT=[
 ];
 const addM=(iso,m)=>{const d=new Date(iso+'T12:00:00');d.setMonth(d.getMonth()+m);return d.toISOString().slice(0,10)};
 function maintItems(){
+  if(!civicG10())return [];
   const km=kmAtual(),out=[],y=S.vehicle.year,ageM=y?(new Date().getFullYear()-Number(y))*12:0;
   PLAN.forEach(it=>{
     const ref='Referência: '+(it.km?`a cada ${nf(it.km)} km`:'')+(it.m?(it.km?' ou ':'a cada ')+it.m+' meses':'')+' · '+it.src;
@@ -307,7 +311,7 @@ function pendGroups(){
   return [{n:'Manutenção',items:maintItems()},{n:'Recalls',items:rec},{n:'Documentos',items:doc}].filter(g=>g.items.length);
 }
 function pendencias(){return pendGroups().flatMap(g=>g.items)}
-function toast(m){toastMsg=m;render();clearTimeout(toast.t);toast.t=setTimeout(()=>{toastMsg='';render()},2600)}
+function toast(m){toastMsg='';let t=document.getElementById('tst');if(!t){t=document.createElement('div');t.id='tst';t.className='toast';t.setAttribute('role','status');document.body.appendChild(t)}t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>{t.style.display='none'},2800)}
 
 /* ---------- telas ---------- */
 const carPhoto=i=>(i&&i.photo)||null;
@@ -356,7 +360,7 @@ function sm(o){
   const col=o.k?FL[o.k][0]:'#aab3b9',ic=o.ic?`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="${col==='#aab3b9'?'#6b7075':'#0B0D0E'}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ico[o.ic]}</svg>`:'';
   return `<button class="card" data-go="${o.go||'cockpit'}" style="text-align:left;border:0;cursor:pointer;padding:12px 14px;width:100%;position:relative;overflow:hidden;border-radius:20px">
   <div style="position:absolute;left:0;right:0;top:0;height:4px;background:${col}"></div>
-  <div class="row sp" style="align-items:center;margin-top:2px">${ic?`<span style="width:34px;height:34px;border-radius:11px;background:${col};display:grid;place-items:center;flex:none">${ic}</span>`:'<span></span>'}${o.k?fl(o.k,o.t):'<span class="mu" style="font-size:12px">Sem dados</span>'}</div>
+  <div class="row sp" style="align-items:center;margin-top:2px">${ic?`<span style="width:34px;height:34px;border-radius:11px;background:${col};display:grid;place-items:center;flex:none">${ic}</span>`:'<span></span>'}${o.k?fl(o.k,o.t):`<span class="mu" style="font-size:12px">${o.chip||'Sem dados'}</span>`}</div>
   <div class="mu" style="font-size:12px;margin-top:8px;letter-spacing:.02em">${o.title}</div>
   ${o.noval?'<div style="height:2px"></div>':`<div style="margin:0 0 2px"><span class="bn" style="font-size:30px">${o.val||'—'}</span> <span class="mu" style="font-size:12px">${o.sub||''}</span></div>`}
   <div style="font-size:12px;color:#1a1c1e;line-height:1.3">${o.cmp}</div></button>`;
@@ -369,30 +373,25 @@ function vHome(){
   const rs=recallState();tot++;if(rs.k==='ok')okN++;
   const rcCard=sm({title:'Recalls',ic:'ircl',k:rs.k,t:rs.t,noval:true,cmp:rs.cmp,go:'recalls'});
   const fp=v.fipe&&v.fipe.value?Number(v.fipe.value):null;let fipe;
-  if(fp){const ff=fipeFactors(),sug=Math.round(fp*(1+ff.adj/100)/100)*100;tot++;const k=ff.adj<-1?'wr':'ok';if(k==='ok')okN++;
-    const sg=(ff.adj>=0?'+':'−')+nf(Math.abs(ff.adj),1)+'%';
-    const pos=clamp((ff.adj+10)/20*100,2,98);
-    fipe=`<button data-go="fipe" style="text-align:left;border:0;cursor:pointer;padding:16px;width:100%;border-radius:22px;color:#fff;background:radial-gradient(120% 140% at 100% 0%,rgba(0,210,190,.28) 0%,rgba(0,210,190,0) 55%),linear-gradient(145deg,#1d2124,#0B0D0E);border-bottom:4px solid var(--tq);box-shadow:0 8px 22px rgba(0,0,0,.25)"><div class="row sp"><span style="font:500 13px Roboto,sans-serif;color:#c8c8ce;letter-spacing:.04em">VALOR SUGERIDO DO SEU CARRO</span></div>
-    <div class="row" style="align-items:baseline;gap:10px;margin-top:6px"><span class="big" style="font-size:52px;color:var(--tq)">${money(sug).replace(',00','')}</span></div>
-    <div style="position:relative;height:6px;border-radius:3px;background:linear-gradient(90deg,#ba1a1a,#f2b84b 40%,#00D2BE);margin:10px 4px 6px"><i style="position:absolute;left:${pos}%;top:-5px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:#fff;border:3px solid #0B0D0E;box-shadow:0 0 0 2px var(--tq)"></i></div>
-    <div class="row sp" style="font-size:11px;color:#9aa3a8"><span>−10%</span><span style="font:500 13px Roboto,sans-serif;color:${ff.adj>=0?'var(--tq)':'#f2b84b'}">${sg} vs FIPE · ${ff.adj>1?'acima':ff.adj<-1?'abaixo':'na média'}</span><span>+10%</span></div>
-    <div style="font-size:12px;color:#9aa3a8;margin-top:8px">FIPE ${money(fp).replace(',00','')} (${v.fipe.month?fdate(v.fipe.month+'-01').slice(3):''}) · indicativo, não é avaliação</div></button>`}
-  else{tot++;fipe=`<button class="card" data-go="docs" style="text-align:left;border:0;cursor:pointer;padding:12px 14px;width:100%"><b style="font-weight:500">Valor sugerido do seu carro</b><div class="mu" style="font-size:12px">Informe o valor da tabela FIPE para comparar</div></button>`}
+  if(fp){fipe=`<button data-go="fipe" style="text-align:left;border:0;cursor:pointer;padding:16px;width:100%;border-radius:22px;color:#fff;background:radial-gradient(120% 140% at 100% 0%,rgba(0,210,190,.28) 0%,rgba(0,210,190,0) 55%),linear-gradient(145deg,#1d2124,#0B0D0E);border-bottom:4px solid var(--tq);box-shadow:0 8px 22px rgba(0,0,0,.25)"><div class="row sp"><span style="font:500 13px Roboto,sans-serif;color:#c8c8ce;letter-spacing:.04em">TABELA FIPE INFORMADA</span></div>
+    <div class="row" style="align-items:baseline;gap:10px;margin-top:6px"><span class="big" style="font-size:52px;color:var(--tq)">${money(fp).replace(',00','')}</span></div>
+    <div style="font-size:12px;color:#9aa3a8;margin-top:8px">${v.fipe.month?'Mês da tabela: '+new Date(v.fipe.month+'-15T12:00:00').toLocaleDateString('pt-BR',{month:'long',year:'numeric'})+' · ':''}valor informado por você, não é avaliação</div></button>`}
+  else{fipe=`<button class="card" data-go="docs" style="text-align:left;border:0;cursor:pointer;padding:12px 14px;width:100%"><b style="font-weight:500">Tabela FIPE</b><div class="mu" style="font-size:12px">Informe o valor da tabela FIPE do seu carro</div></button>`}
   const IC={'Consumo':'ifuel','Custo por km':'icoin','Km por ano':'iroad'};
-  const C=(title,val,sub,x,min,max,ref,badLow,badHigh)=>{tot++;const k=(x<min&&badLow)||(x>max&&badHigh)?'wr':'ok';if(k==='ok')okN++;return sm({title,ic:IC[title],go:title==='Consumo'?'ck:consumo':title==='Custo por km'?'ck:custo':title==='Km por ano'?'ck:km':null,val,sub,k,t:x<min?'Abaixo':x>max?'Acima':'Dentro',cmp:ref})};
-  const cons=c.length?C('Consumo',nf(c[c.length-1].kml,1),'km/l',c[c.length-1].kml,9.5,11.5,'Ref. 9,5 a 11,5 km/l (exemplo)',true,false):(tot++,sm({title:'Consumo',cmp:'Registre 2 abastecimentos'}));
-  const cost=cp?C('Custo por km',money(cp.total),'',cp.total,.5,.8,'Ref. R$ 0,50 a 0,80 (exemplo)',false,true):(tot++,sm({title:'Custo por km',cmp:'Precisa de 2 registros com km'}));
-  const kya=ky?C('Km por ano',nf(ky),'km, média histórica',ky,10000,15000,'Ref. 10 a 15 mil km (exemplo)',false,false):(tot++,sm({title:'Km por ano',cmp:'Precisa de 6 meses de registros'}));
+  const C=(title,val,sub,x,min,max,ref)=>sm({title,ic:IC[title],go:title==='Consumo'?'ck:consumo':title==='Custo por km'?'ck:custo':title==='Km por ano'?'ck:km':null,val,sub,chip:'Registrado',cmp:ref});
+  const cons=c.length?C('Consumo',nf(c[c.length-1].kml,1),'km/l',c[c.length-1].kml,0,0,'Último tanque'):(sm({title:'Consumo',cmp:'Registre 2 abastecimentos'}));
+  const cost=cp?C('Custo por km',money(cp.total),'',cp.total,0,0,'Sem referência oficial por modelo'):(sm({title:'Custo por km',cmp:'Precisa de 2 registros com km'}));
+  const kya=ky?C('Km por ano',nf(ky),'km, média histórica',ky,0,0,'Sem referência oficial'):(sm({title:'Km por ano',cmp:'Precisa de 6 meses de registros'}));
   return header()+`<div class="pg" style="gap:10px">
   <div class="card" style="padding:14px 12px 8px;border-radius:22px"><div class="row sp" style="padding:0 4px 10px"><b style="font-weight:500;font-size:20px">Pendências</b><span style="font:500 12px Roboto,sans-serif;padding:4px 11px;border-radius:999px;background:${pend.length?'var(--erb)':'var(--okb)'};color:${pend.length?'var(--er)':'var(--ok)'}">${pend.length?pend.length+' em atraso':'nenhuma em atraso'}</span></div>
   ${pg.length?pg.map(g=>`<div style="margin-bottom:8px"><div class="row sp" style="padding:0 4px"><b style="font:500 11px Roboto,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#6b7075">${g.n}</b></div>
   ${g.items.map(x=>`<button data-go="${x.go}" class="row sp" style="padding:10px 12px;border:0;border-left:4px solid var(--er);border-radius:4px 14px 14px 4px;background:#fff4f2;width:100%;text-align:left;cursor:pointer;font-family:inherit;margin-top:6px;align-items:flex-start"><div><span style="font-size:14px">${esc(x.t)}</span><div class="mu" style="font-size:12px">${esc(x.d)}</div><div class="mu" style="font-size:11px">${esc(x.ref)}</div></div>${fl(x.s,x.tx)}</button>`).join('')}</div>`).join(''):'<div class="mu" style="padding:6px 4px 10px">Nada em atraso. Documentos e manutenções a vencer aparecem nos indicadores abaixo.</div>'}</div>
-  <div class="row sp" style="margin-top:4px"><h2 style="font-size:20px">Saúde do veículo</h2><div class="row" style="gap:8px"><span class="mu" style="font-size:12px;text-align:right;line-height:1.2">na<br>referência</span><span style="width:46px;height:46px;border-radius:50%;background:conic-gradient(var(--tq) ${Math.round(okN/tot*100)}%,#d9dcde 0);display:grid;place-items:center"><span style="width:36px;height:36px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font:500 14px Roboto,sans-serif">${okN}/${tot}</span></span></div></div>
+  <div class="row sp" style="margin-top:4px"><h2 style="font-size:20px">Saúde do veículo</h2><div class="row" style="gap:8px"><span class="mu" style="font-size:12px;text-align:right;line-height:1.2">na<br>referência</span><span style="width:46px;height:46px;border-radius:50%;background:conic-gradient(var(--tq) ${Math.round(okN/Math.max(1,tot)*100)}%,#d9dcde 0);display:grid;place-items:center"><span style="width:36px;height:36px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font:500 14px Roboto,sans-serif">${okN}/${tot}</span></span></div></div>
   ${fipe}<div class="g2">${docRow}${rcCard}</div><div class="g2">${cons}${cost}</div>${kya}
   <button data-go="report" style="all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border-radius:20px;cursor:pointer;color:#fff;background:linear-gradient(135deg,#0B0D0E,#1d2124);border-bottom:4px solid var(--tq)"><span style="flex:none;width:40px;height:40px;border-radius:12px;background:var(--tq);display:grid;place-items:center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#0B0D0E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg></span><span style="flex:1"><b style="display:block;font:500 16px Roboto,sans-serif">Passaporte e relatórios</b><span style="font-size:12px;color:#aab3b9">PDF para venda, anúncio e contratação</span></span><span style="color:var(--tq);font-size:20px">→</span></button>
   <button data-go="warr" style="all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border-radius:20px;cursor:pointer;color:#fff;background:linear-gradient(135deg,#0B0D0E,#1d2124);border-bottom:4px solid var(--tq)"><span style="flex:none;width:40px;height:40px;border-radius:12px;background:var(--tq);display:grid;place-items:center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#0B0D0E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span><span style="flex:1"><b style="display:block;font:500 16px Roboto,sans-serif">Garantias</b><span style="font-size:12px;color:#aab3b9">${(()=>{const W=(S.vehicle.warr||[]).map(wInfo);const a=W.filter(x=>x.k!=='exp').length,b=W.filter(x=>x.k==='soon').length;return W.length?`${a} vigente${a!==1?'s':''}${b?` · ${b} vence${b>1?'m':''} em breve`:''}`:'Guarde certificados e prazos'})()}</span></span><span style="color:var(--tq);font-size:20px">→</span></button>
   <button data-go="alerts" style="all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border-radius:20px;cursor:pointer;color:#fff;background:linear-gradient(135deg,#0B0D0E,#1d2124);border-bottom:4px solid var(--tq)"><span style="flex:none;width:40px;height:40px;border-radius:12px;background:var(--tq);display:grid;place-items:center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#0B0D0E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z"/><path d="M10 21h4"/></svg></span><span style="flex:1"><b style="display:block;font:500 16px Roboto,sans-serif">Alertas e lembretes</b><span style="font-size:12px;color:#aab3b9">${(()=>{const n=alertList().length;return n?`${n} aviso${n>1?'s':''} agora`:'Km, marcos, prazos e documentos'})()}</span></span><span style="color:var(--tq);font-size:20px">→</span></button>
-  <p class="mu" style="font-size:12px;margin:0">Referências de mercado são exemplos até termos base de usuários.</p></div>`;
+  <p class="mu" style="font-size:12px;margin:0">Só mostramos referência quando ela vem de fonte oficial para o seu modelo. Sem fonte, o app mostra apenas o que você registrou.</p></div>`;
 }
 function mktRuler(sug,fp){
   const m=S.vehicle.mkt,DK='border-radius:22px;color:#fff;background:radial-gradient(110% 120% at 0% 0%,rgba(0,210,190,.16) 0%,rgba(0,210,190,0) 55%),linear-gradient(145deg,#1d2124,#0B0D0E);padding:16px;box-shadow:0 8px 22px rgba(0,0,0,.22)';
@@ -404,8 +403,8 @@ function mktRuler(sug,fp){
   const lab=(l,t,c)=>`<div style="position:absolute;left:${P(l)};transform:translateX(-50%);white-space:nowrap;font:500 11px Roboto,sans-serif;color:${c}">${t}</div>`;
   const stat=(t,v,sub,c)=>`<div style="flex:1;min-width:0;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:9px 10px"><div style="font-size:11px;color:#9aa3a8;letter-spacing:.04em">${t}</div><div style="font:500 15px Roboto,sans-serif;color:${c||'#fff'};margin-top:2px">${v}</div>${sub?`<div style="font-size:11px;color:#9aa3a8">${sub}</div>`:''}</div>`;
   return `<div style="${DK}"><div class="row sp" style="gap:8px;align-items:flex-start"><h2 style="font-size:17px;margin:0">Onde seu carro se posiciona</h2><span style="flex:none;font:500 11px Roboto,sans-serif;color:${chip[0]};border:1.5px solid ${chip[0]};border-radius:999px;padding:3px 10px">${chip[1]}</span></div>
-  <div style="position:relative;height:104px;margin:6px 8px 0" role="img" aria-label="Régua de preços: sugerido ${R(sug)}, FIPE ${R(fp)}, mediana dos anúncios ${R(m.med)}, de ${R(m.min)} a ${R(m.max)}">
-    <div style="position:absolute;left:${P(sug)};top:4px;transform:translateX(-50%);font:500 11px Roboto,sans-serif;color:#0B0D0E;background:#00D2BE;border-radius:8px;padding:2px 8px;white-space:nowrap;box-shadow:0 0 14px rgba(0,210,190,.6)">Você · ${R(sug)}</div>
+  <div style="position:relative;height:104px;margin:6px 8px 0" role="img" aria-label="Régua de preços: valor informado ${R(sug)}, mediana dos anúncios ${R(m.med)}, de ${R(m.min)} a ${R(m.max)}">
+    <div style="position:absolute;left:${P(sug)};top:4px;transform:translateX(-50%);font:500 11px Roboto,sans-serif;color:#0B0D0E;background:#00D2BE;border-radius:8px;padding:2px 8px;white-space:nowrap;box-shadow:0 0 14px rgba(0,210,190,.6)">Valor · ${R(sug)}</div>
     <div style="position:absolute;left:${P(sug)};top:24px;width:2px;height:26px;background:#00D2BE;margin-left:-1px"></div>
     <div style="position:absolute;left:0;right:0;top:46px;height:14px;border-radius:7px;background:rgba(255,255,255,.1)"></div>
     <div style="position:absolute;left:${P(m.min)};width:calc(${P(m.max)} - ${P(m.min)});top:46px;height:14px;border-radius:7px;background:rgba(0,210,190,.28)"></div>
@@ -413,27 +412,21 @@ function mktRuler(sug,fp){
     <div style="position:absolute;left:${P(fp)};top:40px;width:3px;height:26px;background:#fff;margin-left:-1px;border-radius:2px"></div>
     <div style="position:absolute;left:${P(m.med)};top:47px;width:12px;height:12px;background:#0B0D0E;border:2px solid #fff;transform:translateX(-50%) rotate(45deg)"></div>
     <div style="position:absolute;left:${P(sug)};top:42px;width:22px;height:22px;border-radius:50%;background:#00D2BE;border:3px solid #0B0D0E;transform:translateX(-50%);box-shadow:0 0 0 2px #00D2BE,0 0 18px rgba(0,210,190,.8)"></div>
-    <div style="position:absolute;left:0;right:0;top:72px;height:16px">${lab(fp,'FIPE','#fff')}${lab(m.med,'Mediana','#c8c8ce')}</div>
+    <div style="position:absolute;left:0;right:0;top:72px;height:16px">${lab(m.med,'Mediana','#c8c8ce')}</div>
     <div style="position:absolute;left:0;top:90px;font-size:11px;color:#9aa3a8;transform:translateX(-8px)">${R(m.min)}</div>
     <div style="position:absolute;right:0;top:90px;font-size:11px;color:#9aa3a8;transform:translateX(8px)">${R(m.max)}</div></div>
   <div class="row" style="gap:8px;margin-top:8px">${stat('FIPE',R(fp),'referência','#fff')}${stat('MEDIANA',R(m.med),m.n+' anúncios','#fff')}${stat('FAIXA COMUM',nf(m.p25/1000,1)+' a '+nf(m.p75/1000,1)+' mil','R$, mais frequente','#00D2BE')}</div>
   <p style="font-size:11px;color:#9aa3a8;margin:10px 0 0;line-height:1.4">Base: ${m.n} anúncios (${esc(m.filtro)}), coletados em ${fdate(m.date)} em ${esc(m.src)}. São preços pedidos, não de venda, e costumam ficar acima da FIPE. Amostra manual do protótipo.</p></div>`;
 }
 function vFipe(){
-  const v=S.vehicle,fp=Number(v.fipe.value),ff=fipeFactors(),sug=Math.round(fp*(1+ff.adj/100)/100)*100;
-  return hero('Valor sugerido vs FIPE','Quanto vale o seu carro hoje',['home','← Início'])+`<div class="pg" style="padding-top:14px">
+  const v=S.vehicle,fp=Number((v.fipe||{}).value)||0,mes=v.fipe&&v.fipe.month?new Date(v.fipe.month+'-15T12:00:00').toLocaleDateString('pt-BR',{month:'long',year:'numeric'}):'';
+  return hero('Tabela FIPE e anúncios','Referência de valor do seu carro',['home','← Início'])+`<div class="pg" style="padding-top:14px">
   <div style="border-radius:24px;padding:18px 18px 16px;color:#fff;background:radial-gradient(120% 140% at 100% 0%,rgba(0,210,190,.32) 0%,rgba(0,210,190,0) 55%),linear-gradient(145deg,#1d2124,#0B0D0E);border-bottom:4px solid var(--tq);box-shadow:0 10px 26px rgba(0,0,0,.28)">
-   <div style="font:500 12px Roboto,sans-serif;letter-spacing:.08em;color:#c8c8ce">SUGERIDO PARA O SEU CARRO</div>
-   <div class="big" style="font-size:60px;color:var(--tq);margin-top:4px;white-space:nowrap">${money(sug).replace(',00','')}</div>
-   <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><span style="font:500 13px Roboto,sans-serif;color:#0B0D0E;background:${ff.adj>=0?'var(--tq)':'#f2b84b'};border-radius:999px;padding:4px 12px">${ff.adj>=0?'▲ +':'▼ −'}${nf(Math.abs(ff.adj),1)}% vs FIPE</span><span style="font-size:13px;color:#c8c8ce">FIPE ${money(fp).replace(',00','')}</span></div></div>
-  ${mktRuler(sug,fp)}
-  <div class="card" style="border-radius:22px"><h2 style="font-size:18px;margin-bottom:2px">Como chegamos nesse valor</h2><div class="mu" style="font-size:12px;margin-bottom:6px">Partimos da FIPE e ajustamos por cada fator</div>
-  <div class="row sp" style="padding:8px 0;border-top:1px solid #eee"><b style="font-weight:500">Ponto de partida: FIPE</b><b>${money(fp).replace(',00','')}</b></div>
-  ${ff.f.length?ff.f.map(x=>{const w=Math.min(50,Math.abs(x.p)/10*50),pos=x.p>=0,c=pos?'#00A99A':'#d99a00';return `<div style="padding:8px 0;border-top:1px solid #eee"><div class="row sp" style="align-items:baseline"><b style="font-weight:500">${x.t}</b><span style="font:500 14px Roboto,sans-serif;color:${pos?'#00695C':'#8a5a00'}">${x.p>0?'+':x.p<0?'−':''}${nf(Math.abs(x.p),1)}%</span></div>
-   <div style="position:relative;height:8px;border-radius:4px;background:#e9eaec;margin:6px 0 4px"><i style="position:absolute;left:50%;top:-3px;width:2px;height:14px;background:#aab3b9"></i><i style="position:absolute;${pos?'left:50%':'right:50%'};width:${w}%;top:0;height:8px;border-radius:${pos?'0 4px 4px 0':'4px 0 0 4px'};background:${c}"></i></div>
-   <div class="mu" style="font-size:12px">${esc(x.d)}</div></div>`}).join(''):'<div class="mu">Registre mais dados para gerar ajustes.</div>'}
-  <div class="row sp" style="padding:12px 0 0;border-top:2px solid #0B0D0E;margin-top:4px;align-items:baseline"><b>Total${Math.abs(ff.raw)>10?' (limitado a ±10%)':''}</b><span class="bn" style="font-size:28px;color:${ff.adj>=0?'#00695C':'#8a5a00'}">${ff.adj>=0?'+':'−'}${nf(Math.abs(ff.adj),1)}%</span></div></div>
-  <p class="mu" style="margin:0">Cálculo de exemplo: a FIPE é a média de mercado e o app ajusta por km, comprovação do histórico, manutenção e pendências. Os percentuais ainda não foram calibrados com vendas reais. Não é avaliação nem promessa de preço.</p>
+   <div style="font:500 12px Roboto,sans-serif;letter-spacing:.08em;color:#c8c8ce">VALOR INFORMADO (TABELA FIPE)</div>
+   <div class="big" style="font-size:60px;color:var(--tq);margin-top:4px;white-space:nowrap">${fp?money(fp).replace(',00',''):'R$ 0'}</div>
+   <div style="font-size:13px;color:#c8c8ce;margin-top:8px">${mes?'Mês da tabela: '+mes:'Sem valor informado'}</div></div>
+  ${fp?mktRuler(fp,fp):''}
+  <p class="mu" style="margin:0">O valor é o que você informou, e pode ser alterado para simular. O app não calcula valor sugerido nem faz ajuste por km ou histórico, porque não há fonte oficial para esses percentuais. Anúncios são preço pedido, não preço de venda. Não é avaliação.</p>
   <button class="btn o" data-go="docs">Editar valor FIPE e documentos</button></div>`;
 }
 const RST={pendente:['er','Pendente'],realizado:['ok','Realizado'],naoafeta:['ok','Não afeta meu carro'],naover:['wr','Não verificado']};
@@ -465,7 +458,7 @@ function vDocs(){
       <div class="mu" style="font-size:11px">${val?fdate(val):'Toque para definir'}</div>${x[0]==='ipva'?`<div style="font:500 11px Roboto,sans-serif;color:#00695C;margin-top:3px">${ipvaEst?'IPVA 2027 ≈ '+money(ipvaEst):'Informe o venal'}</div>`:''}</div></button>`};
   const edSel=DOCS.find(x=>x[0]===docSel);
   const editor=`<div class="card" style="border-radius:18px;${edSel?'':'display:none'}"><div class="mu" style="font-size:12px;margin-bottom:4px">${edSel?SUB[edSel[0]]:''}</div>${DOCS.map(x=>`<div style="${docSel===x[0]?'':'display:none'}"><label class="l" for="d_${x[0]}">${x[1]}: próximo vencimento</label><input id="d_${x[0]}" type="date" value="${esc(docDraft[x[0]]!==undefined?docDraft[x[0]]:(d[x[0]]||''))}"></div>`).join('')}</div>`;
-  const venField=`<label class="l" for="vv">Valor venal (Sivei, Sefaz-SP)</label><input id="vv" inputmode="numeric" placeholder="ex.: 98500" oninput="var n=parseInt(this.value.replace(/\\D/g,''))||0;var o=document.getElementById('ipvaEst');if(o)o.textContent=n?'R$ '+(Math.round(n*4)/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'—'" value="${esc(docDraft.vv!==undefined?docDraft.vv:(venVal||''))}">`;
+  const venField=`<label class="l" for="vv">Valor venal (Sivei, Sefaz-SP)</label><input id="vv" inputmode="numeric" placeholder="0" oninput="var n=parseInt(this.value.replace(/\\D/g,''))||0;var o=document.getElementById('ipvaEst');if(o)o.textContent=n?'R$ '+(Math.round(n*4)/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'—'" value="${esc(docDraft.vv!==undefined?docDraft.vv:(venVal||''))}">`;
   const ipvaBox=docSel==='ipva'?`<div class="card" style="border-radius:18px"><div class="row" style="gap:10px;align-items:center;margin-bottom:8px"><b style="font-weight:500;font-size:16px">IPVA projetado</b><span class="ch c-wr">Estimativa</span></div>${venField}
    <div class="row sp" style="align-items:baseline;margin-top:10px"><span class="mu">Valor venal × 4%</span><span id="ipvaEst" class="bn" style="font-size:32px;color:#00695C">${ipvaEst?money(ipvaEst):'—'}</span></div>
    <p class="mu" style="font-size:11px;margin:8px 0 0;line-height:1.4">Valor venal: consulte pela placa no Sivei (www3.fazenda.sp.gov.br/SIVEI), login gov.br. A tabela do IPVA 2027 foi publicada no Diário Oficial em 18/12/2026, a partir de pesquisa da FIPE com preços de setembro de 2026. Alíquota de 4% para automóveis: Lei estadual 13.296/2008. O valor do carnê pode diferir. Consultado em 19/12/2026 (valor venal 2027 do Civic: R$ 95.882,00, informado pelo usuário).</p></div>`:'';
@@ -476,14 +469,14 @@ function vDocs(){
   ${editor}${ipvaBox}${hidden}
   <button class="btn o" data-act="platedocs">Calcular IPVA e licenciamento pelo final da placa</button>
   <div class="card" style="border-radius:20px"><div class="row" style="gap:10px;align-items:center;margin-bottom:8px"><span style="width:34px;height:34px;border-radius:11px;background:var(--tq);display:grid;place-items:center"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#0B0D0E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ico.icoin}</svg></span><div><b style="font-weight:500;font-size:17px">Tabela FIPE</b><div class="mu" style="font-size:12px">Referência de valor do seu carro</div></div></div>
-   <div class="g2"><div><label class="l" for="fv">Valor FIPE (R$)</label><input id="fv" inputmode="numeric" placeholder="98500" value="${esc(f.value||'')}"></div><div><label class="l" for="fm">Mês da tabela</label><input id="fm" type="month" value="${esc(f.month||'')}"></div></div>
-   <p class="mu" style="font-size:12px;margin:8px 0 0">No app, o valor virá da tabela FIPE pelo modelo e ano. Aqui você digita.</p></div>
+   <div class="g2"><div><label class="l" for="fv">Valor FIPE (R$)</label><input id="fv" inputmode="numeric" placeholder="0" value="${esc(f.value||'')}"></div><div><label class="l" style="display:block">Mês da tabela</label><div class="mu" style="min-height:48px;display:flex;align-items:center;font-size:16px">${f.value&&f.month?new Date(f.month+'-15T12:00:00').toLocaleDateString('pt-BR',{month:'long',year:'numeric'}):'—'}</div></div></div>
+   <p class="mu" style="font-size:12px;margin:8px 0 0">O mês é só informativo e fica registrado quando você salva o valor. Você pode digitar outro valor para simular. No app, o valor virá da tabela FIPE pelo modelo e ano.</p></div>
   <p class="mu" style="margin:0;font-size:12px">IPVA e licenciamento seguem o calendário de São Paulo pelo final da placa. O seguro depende da sua apólice. Licenciamento 2027: data prevista pelo calendário atual, ainda sem confirmação do Detran.</p>
   <button class="btn" data-act="savedocs">Salvar</button></div>`;
 }
 function recRow(r){
   const k=r.type==='abastecimento'?`${nf(r.liters,1)} L de ${r.fuel}${r.full?' · tanque cheio':''}`:esc(r.items||'');
-  return `<div class="card row" style="align-items:flex-start">${r.photo?`<img class="thumb" src="${r.photo}" alt="Foto do registro">`:`<div class="stk ${kmComprovado(r)?'':'e'}">${r.type==='abastecimento'?'⛽':r.type==='cuidado'?'✦':'Nº'}</div>`}
+  return `<div class="card row" style="align-items:flex-start">${r.photo?`<img class="thumb" src="${r.photo}" alt="Foto do registro">`:`<div class="stk ${kmComprovado(r)?'':'e'}">${r.type==='abastecimento'?'⛽':r.type==='cuidado'?'✦':'🔧'}</div>`}
   <div style="flex:1;min-width:0"><div class="mu">${fdate(r.date)}${r.km?' · '+nf(r.km)+' km'+(r.kmOrigin==='estimado'?' (estimado)':''):''}</div><b style="font-weight:500">${k}</b><div class="mu">${esc(r.place||'')}${r.value?' · '+money(r.value):''}</div>
   <div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap"><span class="ch ${kmComprovado(r)?'c-ok':r.km?'c-wr':'c-nt'}">${kmComprovado(r)?'Km comprovado':r.km?'Km '+(r.kmOrigin==='estimado'?'estimado':'digitado'):'Sem km'}</span><span class="ch ${r.photo?'c-wr':'c-nt'}">${r.photo?'Prova média (foto)':'Autodeclarado'}</span></div></div>
   <button class="lk" data-del="${r.id}" aria-label="Apagar registro" style="min-width:44px">Apagar</button></div>`;
@@ -495,10 +488,10 @@ function vHist(){
   if(hv==='cartela'){
     body=sl.slice().reverse().map(s=>{
       const r=s.rs[0],cls=s.st==='ok'?'':s.st==='est'?'e':s.st==='now'?'n':'f';
-      const chip={ok:['c-ok','Carimbada'],est:['c-wr','Km estimado'],now:['c-er','A fazer'],falta:['c-er','Falta']}[s.st];
-      return `<div class="card row" ${s.st==='now'?'style="border:2px solid var(--td)"':''}><div style="width:78px;flex:none"><div class="mu" style="font-size:11px">${s.k/10000}ª</div><div class="bn" style="font-size:24px">${nf(s.k)}</div></div><div class="stk ${cls}">${r?'Nº'+(S.records.filter(x=>x.type==='servico').sort((a,b)=>a.date.localeCompare(b.date)).indexOf(r)+1):s.st==='now'?'+':'?'}</div><div style="flex:1;min-width:0"><b style="font-weight:500">${r?esc(r.place||'Serviço'):s.st==='now'?'No ponto agora':'Sem comprovante'}</b><div class="mu">${r?fdate(r.date)+' · '+nf(r.km)+' km'+(s.rs.length>1?' · +'+(s.rs.length-1):''):s.st==='now'?'Peça o carimbo':'Nenhum serviço na faixa'}</div></div><span class="ch ${chip[0]}">${chip[1]}</span></div>`}).join('');
+      const fut=s.st==='falta'&&!r&&kmAtual()<s.k,chip=fut?['c-nt','Próxima']:{ok:['c-ok','Carimbada'],est:['c-wr','Km estimado'],now:['c-er','A fazer'],falta:['c-er','Falta']}[s.st];
+      return `<div class="card row" ${s.st==='now'?'style="border:2px solid var(--td)"':''}><div style="width:78px;flex:none"><div class="mu" style="font-size:11px">Revisão</div><div class="bn" style="font-size:24px">${nf(s.k)}</div><div class="mu" style="font-size:11px;margin-top:-2px">km</div></div><div class="stk ${cls}"${fut?' style="border:2px dashed #8b9196;color:#5b6166;background:#f3f4f5"':''}>${r?(s.st==='ok'?'✓':'~'):fut?'›':s.st==='now'?'!':'?'}</div><div style="flex:1;min-width:0"><b style="font-weight:500">${r?esc(r.place||'Serviço'):fut?'Ainda não chegou':s.st==='now'?'No ponto agora':'Sem comprovante'}</b><div class="mu">${r?fdate(r.date)+' · '+nf(r.km)+' km'+(s.rs.length>1?' · e mais '+(s.rs.length-1)+(s.rs.length>2?' serviços':' serviço')+' nesta faixa':''):fut?'Faltam '+nf(s.k-kmAtual())+' km':s.st==='now'?'Peça o carimbo':'Nenhum serviço na faixa'}</div></div><span class="ch ${chip[0]}">${chip[1]}</span></div>`}).join('');
   }else body=sorted().length?sorted().map(recRow).join(''):'<div class="card empty">Sem registros.</div>';
-  return hero('Histórico','Revisões e registros do seu carro')+`<div class="pg">${seg}${body}<p class="mu">Cada faixa de 10.000 km é uma revisão do plano. A faixa vai de 5.000 km antes a 5.000 km depois.</p></div>`;
+  return hero('Histórico','Revisões e registros do seu carro')+`<div class="pg">${seg}${body}<p class="mu">Cada card é uma revisão do plano do manual, de 10.000 em 10.000 km. Entram os serviços feitos de 5.000 km antes a 5.000 km depois. Para ver o que foi feito em cada item, abra a Caderneta.</p></div>`;
 }
 function gauge(v,max,label,sub,big){
   const R=big?62:34,C=2*Math.PI*R,arc=C*.75,fill=arc*Math.min(1,v/max),sz=big?170:96,c=sz/2;
@@ -532,16 +525,16 @@ let ckOpen=null,cdTab='marcos';
 function ckModel(){
   const v=S.vehicle,mi=maintItems(),rs=recallState(),ds=docState(),oi=oilInterval(),ky=kmPerYear(),cp=costPerKm(),c=consumo(),cur=c.length?c[c.length-1].kml:null;
   const rec=S.records.filter(r=>r.type!=='cuidado'&&r.km),pct=rec.length>=3?Math.round(rec.filter(kmComprovado).length/rec.length*100):null;
-  const ff=fipeFactors(),fp=Number(((v.fipe||{}).value)||0),sug=fp?Math.round(fp*(1+ff.adj/100)/100)*100:null,m=v.mkt;
+  const fp=Number(((v.fipe||{}).value)||0),m=v.mkt;
   const semReg=mi.filter(x=>/Sem registro/.test(x.d)).length,comReg=mi.length-semReg;
   const docsAt=ds.dl.filter(x=>x.d<0).length;
   // Cuidado
-  let cs=100-comReg*20-semReg*12-rs.pe.length*25-docsAt*10-((!rs.rc.length&&!v.recallChecked)?10:0);
-  if(oi)cs-=oi.max>12000?15:oi.max>10500?5:0;cs=clamp(cs);
+  const hasPlan=civicG10();let cs=100-comReg*20-semReg*12-rs.pe.length*25-docsAt*10-((!rs.rc.length&&!v.recallChecked)?10:0);
+  if(hasPlan&&oi)cs-=oi.max>12000?15:oi.max>10500?5:0;cs=clamp(cs);if(!hasPlan)cs=null;
   const mk=mi.length?(comReg?'er':'wr'):'ok';
   const careRows=[
-   {l:'Manutenção',v:`${PLAN.length-mi.length} de ${PLAN.length} em dia`,r:mi.length?`${mi.length} ${mi.length>1?'itens':'item'} para resolver`:'Tudo na referência do manual',k:mk,go:'home'},
-   {l:'Intervalo entre trocas de óleo',v:oi?`Máx. ${nf(oi.max)} km`:'Sem dados',r:'Manual: a cada 10.000 km ou 12 meses',k:oi?(oi.max>12000?'er':oi.max>10500?'wr':'ok'):'nt'},
+   hasPlan?{l:'Manutenção',v:`${PLAN.length-mi.length} de ${PLAN.length} em dia`,r:mi.length?`${mi.length} ${mi.length>1?'itens':'item'} para resolver`:'Tudo na referência do manual',k:mk,go:'home'}:{l:'Manutenção',v:'Sem plano do fabricante',r:'Ainda não temos o plano de manutenção deste modelo',k:'nt'},
+   {l:'Intervalo entre trocas de óleo',v:oi?`Máx. ${nf(oi.max)} km`:'Sem dados',r:hasPlan?'Manual: a cada 10.000 km ou 12 meses':'Sem referência do fabricante',k:hasPlan&&oi?(oi.max>12000?'er':oi.max>10500?'wr':'ok'):'nt'},
    {l:'Recalls',v:rs.t,r:rs.cmp,k:rs.k,go:'recalls'},
    {l:'Documentos',v:ds.k?(ds.k==='ok'?'Em dia':ds.k==='wr'?'Atenção':'Atrasado'):'Sem datas',r:ds.near?`Próximo: ${DOCS.find(d=>d[0]===ds.near.k)[1]} em ${fdate(v.docs[ds.near.k])}`:'Informe as datas',k:ds.k||'nt',go:'docs'}];
   // Comprovação
@@ -552,21 +545,17 @@ function ckModel(){
    {l:'Registros com km',v:String(rec.length),r:dts.length?`Desde ${fdate(dts[0])}`:'Nenhum ainda',k:rec.length>=6?'ok':rec.length>=3?'wr':'er',go:'hist'},
    {l:'Km atual',v:`${nf(kmAtual())} km`,r:last?`Último registro em ${fdate(last)}`:'',k:dl===null?'nt':dl<=30?'ok':dl<=90?'wr':'er',act:'addkm'}];
   // Desempenho
-  const rmin=9.5,rmax=11.5,cmin=.5,cmax=.8;
-  const sC=cur===null?null:cur>=rmax?100:cur>=rmin?60+(cur-rmin)/(rmax-rmin)*40:clamp(60-(rmin-cur)*20);
-  const sK=cp?(cp.total<=cmin?100:cp.total<=cmax?100-(cp.total-cmin)/(cmax-cmin)*40:clamp(60-(cp.total-cmax)*100)):null;
-  const sY=ky===null?null:ky<=15000?100:clamp(100-(ky-15000)/5000*40);
+  const sC=null,sK=null,sY=null;
   const perfRows=[
-   {l:'Consumo',v:cur===null?'Sem dados':nf(cur,1)+' km/l',r:`Faixa de exemplo: ${nf(rmin,1)} a ${nf(rmax,1)} km/l`,k:sC===null?'nt':sC>=60?'ok':sC>=40?'wr':'er',act:'ckc'},
-   {l:'Custo por km',v:cp?money(cp.total):'Sem dados',r:`Faixa de exemplo: ${money(cmin)} a ${money(cmax)}`,k:sK===null?'nt':sK>=60?'ok':sK>=40?'wr':'er',act:'ckk'},
-   {l:'Km por ano',v:ky===null?'Sem dados':nf(ky)+' km',r:'Faixa de exemplo: 10 a 15 mil km',k:sY===null?'nt':sY>=60?'ok':'wr',act:'ckm'}];
+   {l:'Consumo',v:cur===null?'Sem dados':nf(cur,1)+' km/l',r:'Sem faixa de referência: só mostramos o que você registrou',k:'nt',act:'ckc'},
+   {l:'Custo por km',v:cp?money(cp.total):'Sem dados',r:'Sem faixa de referência oficial por modelo',k:'nt',act:'ckk'},
+   {l:'Km por ano',v:ky===null?'Sem dados':nf(ky)+' km',r:'Sem faixa de referência oficial',k:'nt',act:'ckm'}];
   const ds_=avg([sC,sK,sY]);
   // Mercado
-  const ms=sug?clamp(50+ff.adj*5):null;
-  const pos=m&&sug?(sug>=m.p25&&sug<=m.p75?'Na faixa mais comum':sug<m.p25?'Abaixo da faixa mais comum':'Acima da faixa mais comum'):null;
+  const ms=null;
   const mktRows=[
-   {l:'Valor sugerido vs FIPE',v:sug?`${ff.adj>=0?'+':'−'}${nf(Math.abs(ff.adj),1)}%`:'Sem FIPE',r:sug?`${money(sug).replace(',00','')} vs FIPE ${money(fp).replace(',00','')}`:'Informe a FIPE',k:sug?(ff.adj>=0?'ok':'wr'):'nt',go:'fipe'},
-   {l:'Posição entre anúncios parecidos',v:pos||'Sem amostra',r:m?`Faixa mais comum: ${money(m.p25).replace(',00','')} a ${money(m.p75).replace(',00','')}`:'',k:pos?(pos==='Na faixa mais comum'?'ok':'wr'):'nt',go:'fipe'},
+   {l:'Tabela FIPE informada',v:fp?money(fp).replace(',00',''):'Sem FIPE',r:fp?'Valor informado por você':'Informe a FIPE',k:'nt',go:'fipe'},
+   {l:'Anúncios parecidos',v:m?`${money(m.p25).replace(',00','')} a ${money(m.p75).replace(',00','')}`:'Sem amostra',r:m?'Faixa mais comum; preço pedido, não de venda':'',k:'nt',go:'fipe'},
    {l:'Condição física (vistoria por fotos)',v:'Em breve',r:'Compara a condição com carros similares',k:'nt'}];
   const P=[{id:'cuidado',n:'Cuidado',q:'Está bem cuidado?',w:.35,sc:cs,rows:careRows},{id:'prova',n:'Comprovação',q:'Dá para provar o histórico?',w:.25,sc:ps,rows:proofRows},
            {id:'perf',n:'Desempenho',q:'É econômico e produtivo?',w:.25,sc:ds_,rows:perfRows},{id:'mercado',n:'Mercado',q:'Quanto vale frente ao mercado?',w:.15,sc:ms,rows:mktRows}];
@@ -576,7 +565,7 @@ function ckModel(){
 const verdict=sc=>sc===null?['nt','Sem dados']:sc>=85?['ok','Excelente']:sc>=70?['ok','Bom']:sc>=55?['wr','Regular']:['er','Atenção'];
 
 /* ---------- Cockpit > Consumo (ISEV) ---------- */
-const REF_CONS={gc:10.6,ge:12.9,ec:7.2,ee:8.9};
+const REF_CONS_CIVIC={gc:10.6,ge:12.9,ec:7.2,ee:8.9};const refCons=()=>civicG10()?REF_CONS_CIVIC:null;
 const ISEV_CATS=[['pneus','Pneus e rodagem',25],['motor','Motor e alimentação',30],['lub','Lubrificação e transmissão',15],['arref','Arrefecimento e auxiliares',10],['cond','Condução e utilização',20]];
 const ISEV_ITEMS=[
  {id:'cal',c:'pneus',n:'Calibragem dos pneus',F:7,t:'self',conf:'Média',src:'Continental (via Gazeta SP): 3 PSI abaixo elevam o consumo em cerca de 2%',d:'Confira com os pneus frios (até 3 km rodados em baixa velocidade). A pressão correta está na etiqueta da porta do motorista ou no manual: o app não assume valores.'},
@@ -591,9 +580,9 @@ const ISEV_ITEMS=[
  {id:'vaz',c:'motor',n:'Vazamentos de combustível',F:7,t:'self',conf:'Alta',src:'Boa prática de segurança: cheiro de combustível ou mancha no chão',d:'Verifique cheiro de combustível e manchas onde o carro dorme. Se houver suspeita, procure uma oficina antes de rodar.'},
  {id:'ign',c:'motor',n:'Bobinas, bicos, corpo de borboleta, sonda e sensores',F:365,t:'pro',conf:'Baixa',src:'Sem intervalo do fabricante: inspecionar só com sintoma (falha, luz de injeção, consumo anormal)',d:'Componentes eletrônicos e de injeção não têm troca preventiva. Se o consumo piorar sem causa clara, peça diagnóstico com scanner. Não substitua peças sem diagnóstico.'},
  {id:'oleo',c:'lub',n:'Troca de óleo e filtro',t:'km',I:{km:10000,d:365},re:/[óo]leo/i,conf:'Alta',src:'Manual do proprietário Civic 2018, p. 5-7 (uso severo: 5.000 km ou 6 meses)',d:'Manual: a cada 10.000 km ou 12 meses; em uso severo, 5.000 km ou 6 meses.'},
- {id:'esp',c:'lub',n:'Especificação do óleo (0W-20)',t:'esp',conf:'Alta',src:'Honda do Brasil: óleo sintético 0W-20 para o motor 2.0',d:'Óleo mais grosso aumenta o atrito. O app confere se a última nota cita 0W-20 ou Dexos1.'},
+ {id:'esp',c:'lub',n:'Especificação do óleo',t:'esp',conf:'Alta',src:'Honda do Brasil: óleo sintético 0W-20 para o motor 2.0',d:'Óleo mais grosso aumenta o atrito. O app confere se a última nota cita 0W-20 ou Dexos1.'},
  {id:'nivel',c:'lub',n:'Nível e condição do óleo',F:30,t:'self',conf:'Alta',src:'Manual do proprietário (verificar o nível com o motor frio e o carro nivelado)',d:'Confira o nível na vareta e a cor do óleo uma vez por mês.'},
- {id:'cvt',c:'lub',n:'Fluido da transmissão (CVT)',t:'km',I:{km:40000},re:/cvt|transmiss/i,conf:'Média',src:'Manual do proprietário Civic 2018 (intervalo a confirmar)',d:'Intervalo de 40.000 km a confirmar no manual; use apenas o fluido específico do fabricante.'},
+ {id:'cvt',c:'lub',n:'Fluido da transmissão',t:'km',I:{km:40000},re:/cvt|transmiss/i,conf:'Média',src:'Manual do proprietário Civic 2018 (intervalo a confirmar)',d:'Intervalo de 40.000 km a confirmar no manual; use apenas o fluido específico do fabricante.'},
  {id:'corr',c:'lub',n:'Correias de acessórios',F:365,t:'pro',conf:'Baixa',src:'Sem intervalo do fabricante lido: inspeção visual da oficina',d:'Trincas ou ruído (chiado) pedem inspeção. Peça avaliação na revisão.'},
  {id:'arr',c:'arref',n:'Fluido de arrefecimento',t:'km',I:{km:200000,d:3650},re:/arrefecimento|radiador|coolant/i,conf:'Alta',src:'Manual do proprietário Civic 2018, p. 5-7 (200.000 km ou 120 meses)',d:'Confira o nível do reservatório todo mês, com o motor frio.'},
  {id:'rad',c:'arref',n:'Radiador, ventoinha e termostato',F:365,t:'pro',conf:'Baixa',src:'Sem intervalo do fabricante: avaliar com sintoma (aquecimento, ventoinha sempre ligada)',d:'Motor que demora a esquentar ou esquenta demais prejudica o consumo. Peça avaliação profissional.'},
@@ -609,7 +598,7 @@ function isev(){
   const ch=v.chk||{},pr=v.practices||{};
   if(v.tyreCheck&&!ch.cal)ch.cal={date:v.tyreCheck,c:'ok'};
   const age=d=>d?-daysLeft(d):null;
-  const out=ISEV_ITEMS.map(it=>{
+  const out=ISEV_ITEMS.map(it0=>{const it=(!civicG10()&&(it0.t==='km'||it0.t==='esp'))?{...it0,t:'pro',F:null,I:null,conf:'Baixa',src:'Sem intervalo do fabricante cadastrado para este modelo',d:'O app ainda não tem o plano do fabricante deste modelo. Veja o manual do proprietário e registre aqui quando verificar ou fizer o serviço.'}:it0;
     const x={...it,k:'nt',tag:'Não verificado',one:'Ainda não verificado',last:null};
     const c=ch[it.id];
     const IIv=it.id==='oleo'&&v.severo?{km:5000,d:183}:it.I;if(it.t==='km'){
@@ -646,10 +635,10 @@ function isev(){
 }
 function vCkConsumo(){
   const v=S.vehicle,c=consumo().filter(x=>x.fuel==='Gasolina'),km=kmAtual(),n=c.length,cur=n?c[n-1].kml:null,avgv=n?c.reduce((s,x)=>s+x.kml,0)/n:null,best=n?Math.max(...c.map(x=>x.kml)):null,worst=n?Math.min(...c.map(x=>x.kml)):null;
-  const R=REF_CONS,gap=avgv?(avgv/R.gc-1)*100:null,I=isev();
+  const R=refCons(),gap=R&&avgv?(avgv/R.gc-1)*100:null,I=isev();
   const fills=S.records.filter(r=>r.type==='abastecimento'&&r.liters&&r.value&&r.fuel==='Gasolina').sort((a,b)=>b.date.localeCompare(a.date));
-  const ppl=fills.length?Number(fills[0].value)/Number(fills[0].liters):null,ky=kmPerYear()||12000;
-  const sav=avgv&&ppl&&avgv<R.gc?Math.round((ky/avgv-ky/R.gc)*ppl):null;
+  const ppl=fills.length?Number(fills[0].value)/Number(fills[0].liters):null,ky=kmPerYear()||null;
+  const sav=R&&ky&&avgv&&ppl&&avgv<R.gc?Math.round((ky/avgv-ky/R.gc)*ppl):null;
   const gasto30=S.records.filter(r=>r.type==='abastecimento'&&r.value&&-daysLeft(r.date)<=30).reduce((s,r)=>s+Number(r.value),0);
   let vr=null;if(n>=4){const l3=c.slice(-3).reduce((s,x)=>s+x.kml,0)/3,pv=c.slice(0,-3).reduce((s,x)=>s+x.kml,0)/(n-3);vr=(l3/pv-1)*100}
   const kmItems=I.items.filter(i=>i.t==='km'&&i.k!=='nt'),prazo=kmItems.length?Math.round(kmItems.filter(i=>i.k==='ok').length/kmItems.length*100):null;
@@ -658,10 +647,10 @@ function vCkConsumo(){
   if(I.score!==null&&(!lh||lh.date!==td||lh.score!==I.score||lh.cov!==I.cov)){if(lh&&lh.date===td)v.isevHist.pop();v.isevHist.push({date:td,score:I.score,cov:I.cov});save()}
   const hist=v.isevHist.slice(-8);
   const bars=c.slice(-8);const H=84,maxv=14;
-  const chart=bars.length?`<div style="position:relative;height:${H+22}px;margin-top:6px"><div style="position:absolute;left:0;right:0;bottom:${22+R.gc/maxv*H}px;border-top:1.5px dashed #00D2BE"></div><div style="position:absolute;right:0;bottom:${26+R.gc/maxv*H}px;font:500 10px Roboto,sans-serif;color:#00D2BE">Inmetro cidade ${nf(R.gc,1)}</div>
-    <div style="position:absolute;left:0;right:0;bottom:0;display:flex;gap:6px;align-items:flex-end;height:${H+22}px">${bars.map(x=>{const h=Math.max(6,x.kml/maxv*H),k=x.kml>=R.gc?'ok':x.kml>=R.gc*.85?'wr':'er';return `<div style="flex:1;text-align:center"><div style="font:500 11px Roboto,sans-serif;color:#e6e6e9">${nf(x.kml,1)}</div><div style="height:${h}px;border-radius:6px 6px 2px 2px;background:${dcol[k]};margin-top:2px"></div><div style="font-size:10px;color:#9aa3a8;margin-top:3px">${x.date.slice(8)}/${x.date.slice(5,7)}</div></div>`}).join('')}</div></div>`:'<div style="color:#9aa3a8;font-size:13px;margin-top:8px">Registre dois abastecimentos de tanque cheio para ver o consumo.</div>';
+  const chart=bars.length?`<div style="position:relative;height:${H+22}px;margin-top:6px">${R?`<div style="position:absolute;left:0;right:0;bottom:${22+R.gc/maxv*H}px;border-top:1.5px dashed #00D2BE"></div>`:''}${R?`<div style="position:absolute;right:0;bottom:${26+R.gc/maxv*H}px;font:500 10px Roboto,sans-serif;color:#00D2BE">Inmetro cidade ${nf(R.gc,1)}</div>`:''}
+    <div style="position:absolute;left:0;right:0;bottom:0;display:flex;gap:6px;align-items:flex-end;height:${H+22}px">${bars.map(x=>{const h=Math.max(6,x.kml/maxv*H),k=!R?'nt':x.kml>=R.gc?'ok':x.kml>=R.gc*.85?'wr':'er';return `<div style="flex:1;text-align:center"><div style="font:500 11px Roboto,sans-serif;color:#e6e6e9">${nf(x.kml,1)}</div><div style="height:${h}px;border-radius:6px 6px 2px 2px;background:${dcol[k]};margin-top:2px"></div><div style="font-size:10px;color:#9aa3a8;margin-top:3px">${x.date.slice(8)}/${x.date.slice(5,7)}</div></div>`}).join('')}</div></div>`:'<div style="color:#9aa3a8;font-size:13px;margin-top:8px">Registre dois abastecimentos de tanque cheio para ver o consumo.</div>';
   const stat=(t,val,s)=>`<div style="flex:1;min-width:0;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:9px 10px"><div style="font-size:11px;color:#9aa3a8;letter-spacing:.04em">${t}</div><div class="bn" style="font-size:26px;color:#fff;margin-top:2px">${val}</div><div style="font-size:11px;color:#9aa3a8">${s}</div></div>`;
-  const st=cur===null?['nt','Sem dados']:cur>=R.gc?['ok','Na referência']:cur>=R.gc*.85?['wr','Um pouco abaixo']:['er','Abaixo da referência'];
+  const st=cur===null?['nt','Sem dados']:!R?['nt','Sem referência']:cur>=R.gc?['ok','Na referência']:cur>=R.gc*.85?['wr','Um pouco abaixo']:['er','Abaixo da referência'];
   // leitura do consumo
   const hOK=I.items.filter(i=>i.t==='hab'&&i.k==='ok').length,hAns=I.items.filter(i=>i.t==='hab'&&i.k!=='nt').length;
   const quick=I.items.filter(i=>['cal','vaz','far','nivel'].includes(i.id)&&i.k!=='ok').map(i=>i.n.toLowerCase());
@@ -699,14 +688,14 @@ function vCkConsumo(){
     <p style="font-size:11px;color:#9aa3a8;margin:10px 0 0">Pesos e faixas são hipóteses iniciais a calibrar com dados do piloto. Item ok vale 100, atenção 60 e crítico 20; itens não verificados ficam fora da nota e reduzem a cobertura.</p></div>
    <div class="dk" style="border-radius:20px"><b style="font-weight:500;font-size:16px">Leitura do consumo</b><p style="font-size:13px;line-height:1.45;margin:6px 0 0">${read}</p><div style="font-size:11px;color:#9aa3a8;margin-top:6px">Confiança da leitura: ${rconf.toLowerCase()} (${n} tanques). Não substitui diagnóstico profissional.</div></div>
    ${next.length?`<div><div style="font:500 18px Roboto,sans-serif;color:#fff">Próximas ações</div><div style="font-size:12px;color:#aab3b9;margin-bottom:8px">Ordem: críticos, atrasados do manual, depois verificações de custo zero</div><div style="display:flex;flex-direction:column;gap:8px">${next.map((p,i)=>`<button data-mk="p_${p.id}" style="all:unset;box-sizing:border-box;display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:14px;background:#15181a;border:1px solid #262b2e;cursor:pointer"><span class="bn" style="font-size:24px;color:var(--tq)">${i+1}</span><div style="flex:1"><div style="font:500 14px Roboto,sans-serif;color:#fff">${p.n}</div><div style="font-size:12px;color:#aab3b9">${p.one}</div></div>${dfl(p.k,p.tag)}</button>`).join('')}</div></div>`:''}
-   <div class="dk" style="border-radius:20px"><div class="row sp" style="align-items:flex-start"><b style="font-weight:500;font-size:16px">Referência oficial do Inmetro</b></div>
+   ${R?`<div class="dk" style="border-radius:20px"><div class="row sp" style="align-items:flex-start"><b style="font-weight:500;font-size:16px">Referência oficial do Inmetro</b></div>
     <div class="row" style="gap:8px;margin:10px 0 6px">${stat('CIDADE',nf(R.gc,1),'gasolina, km/l')}${stat('ESTRADA',nf(R.ge,1),'gasolina, km/l')}</div>
     <p style="font-size:13px;line-height:1.45;margin:6px 0 0">${gap===null?'Sem dados para comparar.':`Sua média de ${nf(avgv,1)} km/l está ${Math.abs(gap).toFixed(0)}% ${gap<0?'abaixo':'acima'} da referência urbana. ${gap<0?'É comum o uso real ficar abaixo do teste de laboratório, mas há espaço para melhorar.':'Ótimo resultado.'}`}</p>
     ${sav?`<div style="margin-top:10px;border-radius:14px;padding:10px 12px;background:rgba(0,210,190,.12);border:1px solid rgba(0,210,190,.3)"><div style="font:500 12px Roboto,sans-serif;color:var(--tq);letter-spacing:.05em">POTENCIAL DE ECONOMIA</div><div style="font-size:14px;margin-top:2px">Chegando a ${nf(R.gc,1)} km/l você economizaria cerca de <b style="color:#fff">${money(sav).replace(',00','')}</b> por ano, rodando ${nf(ky)} km a ${money(ppl)}/l (último abastecimento).</div></div>`:''}
-    <p style="font-size:11px;color:#9aa3a8;margin:10px 0 0">Fonte: Inmetro, Tabela PBE Veicular, Civic 2.0 16V EXL CVT (gasolina: 10,6 cidade e 12,9 estrada; etanol: 7,2 e 8,9). Etanol compensa se custar menos de ${Math.round(R.ec/R.gc*100)}% do preço da gasolina na cidade.</p></div>
+    <p style="font-size:11px;color:#9aa3a8;margin:10px 0 0">Fonte: Inmetro, Tabela PBE Veicular, Civic 2.0 16V EXL CVT (gasolina: 10,6 cidade e 12,9 estrada; etanol: 7,2 e 8,9). Etanol compensa se custar menos de ${Math.round(R.ec/R.gc*100)}% do preço da gasolina na cidade.</p></div>`:`<div class="dk" style="border-radius:20px"><b style="font-weight:500;font-size:16px">Referência oficial do Inmetro</b><p style="font-size:13px;line-height:1.45;margin:6px 0 0">Ainda não temos a referência oficial deste modelo no app. Consulte a Tabela PBE Veicular do Inmetro. Até lá, o app mostra só o consumo que você registrou, sem comparar.</p></div>`}
    <div class="row sp" style="margin-top:4px"><div><div style="font:500 18px Roboto,sans-serif;color:#fff">Checklist de eficiência</div><div style="font-size:12px;color:#aab3b9">Intervalos do manual do seu carro; o que não tem fonte fica sem estimativa</div></div></div>
    ${ISEV_CATS.map(([id,nm,w])=>{const k=I.cats.find(x=>x.id===id);return `<div style="font:500 12px Roboto,sans-serif;letter-spacing:.06em;color:#00D2BE;margin:6px 0 -4px">${nm.toUpperCase()} · ${k.ver} DE ${k.tot} VERIFICADOS</div>${k.its.map(card).join('')}`}).join('')}
-   <p style="font-size:11px;color:#9aa3a8;margin:0">Intervalos valem para este modelo (Honda Civic G10, manual 2018) e não devem ser usados em outro veículo sem validar a compatibilidade. Ausência de registro de falha não prova bom funcionamento. O consumo considera só tanques cheios de gasolina. Ainda faltam: anexar foto ao item, lembretes, consumo urbano e rodoviário e autonomia (exige capacidade do tanque).</p></div></div>`;
+   <p style="font-size:11px;color:#9aa3a8;margin:0">${civicG10()?'Intervalos valem para este modelo (Honda Civic G10, manual 2018) e não devem ser usados em outro veículo.':'O app ainda não tem os intervalos do fabricante para este modelo: nada aqui é prazo oficial.'} Ausência de registro de falha não prova bom funcionamento. O consumo considera só tanques cheios de gasolina. Ainda faltam: anexar foto ao item, lembretes, consumo urbano e rodoviário e autonomia (exige capacidade do tanque).</p></div></div>`;
 }
 /* ---------- Cockpit > Custo por km (IEEV) ---------- */
 const pm=s=>{s=String(s||'').replace(/[^\d,.-]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/\.\d{3}$/.test(s))s=s.replace(/\./g,'');return parseFloat(s)||0};
@@ -738,13 +727,13 @@ function custoCalc(per){
   return {rs,Rk,span,kmY,T,fuel,fk,man,oper,ven,dep,fv,manY,fuelY,comp,have,miss,annual,ext12,C,nf:f.length,cl,per:days};
 }
 function vCkCusto(){
-  const v=S.vehicle,R=REF_CONS,I=isev(),X=custoCalc(ckPer),C=X.C;
+  const v=S.vehicle,R=refCons(),I=isev(),X=custoCalc(ckPer),C=X.C;
   const cons=consumo().filter(x=>x.fuel==='Gasolina'&&(!X.per||-daysLeft(x.date)<=X.per)),cn=cons.length,avgv=cn?cons.reduce((s,x)=>s+x.kml,0)/cn:null;
   const kmItems=I.items.filter(i=>i.t==='km'&&i.k!=='nt'),prazo=kmItems.length?Math.round(kmItems.filter(i=>i.k==='ok').length/kmItems.length*100):null;
   const share=X.T.tot>0?X.T.pr/X.T.tot:null;
-  const ky=kmPerYear()||12000,fills=S.records.filter(r=>r.type==='abastecimento'&&r.liters&&r.value&&r.fuel==='Gasolina').sort((a,b)=>b.date.localeCompare(a.date));
-  const ppl=fills.length?Number(fills[0].value)/Number(fills[0].liters):null,sav=avgv&&ppl&&avgv<R.gc?Math.round((ky/avgv-ky/R.gc)*ppl):null;
-  const sc={en:avgv?clamp(Math.round(100-(1-avgv/R.gc)*200),0,100):null,ma:share!==null&&X.T.n>=3?clamp(Math.round(share/.7*100),0,100):null,op:null,fi:null,ge:prazo};
+  const ky=kmPerYear()||null,fills=S.records.filter(r=>r.type==='abastecimento'&&r.liters&&r.value&&r.fuel==='Gasolina').sort((a,b)=>b.date.localeCompare(a.date));
+  const ppl=fills.length?Number(fills[0].value)/Number(fills[0].liters):null,sav=R&&ky&&avgv&&ppl&&avgv<R.gc?Math.round((ky/avgv-ky/R.gc)*ppl):null;
+  const sc={en:R&&avgv?clamp(Math.round(100-(1-avgv/R.gc)*200),0,100):null,ma:share!==null&&X.T.n>=3?clamp(Math.round(share/.7*100),0,100):null,op:null,fi:null,ge:prazo};
   const have=IEEV_DIMS.filter(d=>sc[d[0]]!==null),sw=have.reduce((s,d)=>s+d[2],0),score=sw?Math.round(have.reduce((s,d)=>s+sc[d[0]]*d[2],0)/sw):null;
   const cov=sw;let lab=score===null?'Sem dados':score>=90?'Excelente':score>=75?'Bom':score>=60?'Atenção':'Crítico';if(cov<50&&lab==='Excelente')lab='Bom';
   const k4=s=>s===null?'nt':s>=75?'ok':s>=60?'wr':'er',conf=cov>=80?'Alta':cov>=50?'Média':'Baixa';
@@ -770,7 +759,7 @@ function vCkCusto(){
   kp('ma','k7','Despesa preventiva',share!==null?Math.round(share*100)+'%':'—',share!==null?'Estimativa':'Sem dados','Parte do gasto com manutenção que é preventiva','custo preventivo ÷ custo total de manutenção',perTxt,'Classificação inferida pelo texto da nota','Baixa','');
   kp('ma','k8','Frequência de manutenção',X.Rk&&X.T.n?nf(X.T.n/X.Rk*10000,1)+' por 10 mil km':'—',X.Rk&&X.T.n?'Real':'Sem dados',X.T.n?`${X.T.n} serviços com valor no período`:'Sem serviços','serviços com valor ÷ (km do período ÷ 10.000)',perTxt,srcRec,'Média','O manual prevê uma revisão a cada 10 mil km.');
   const mY=X.manY!==null?X.manY:null;
-  kp('ma','k9','Desvio vs. referência de mercado',mY!==null?pa(mY)+'/ano':'—',mY!==null?'Estimativa':'Sem dados','Faixa citada em pesquisa: R$ 2.500 a R$ 5.000 por ano','manutenção anualizada = custo/km de manutenção × km por ano','faixa geral, sem modelo definido','Pesquisa Webmotors com 500 pessoas (coleta em 27/11/2025), divulgada em 19/12/2025 pela Garagem 360; a faixa foi dada por 30% dos entrevistados','Baixa',mY!==null&&mY<2500?'Seu valor está abaixo da faixa. Isso não é prova de economia: pode haver serviços sem registro. O app não dá nota por essa comparação, porque não há benchmark por modelo, idade e região.':'Não é mediana nem específica para o seu carro: serve só de contexto. O app não dá nota por ela.');
+  kp('ma','k9','Manutenção anualizada',mY!==null?pa(mY)+'/ano':'—',mY!==null?'Estimativa':'Sem dados','Sem referência oficial por modelo, idade e região: o app só mostra o seu valor','manutenção anualizada = custo/km de manutenção × km por ano','faixa geral, sem modelo definido','Pesquisa Webmotors com 500 pessoas (coleta em 27/11/2025), divulgada em 19/12/2025 pela Garagem 360; a faixa foi dada por 30% dos entrevistados','Baixa',mY!==null&&mY<2500?'Seu valor está abaixo da faixa. Isso não é prova de economia: pode haver serviços sem registro. O app não dá nota por essa comparação, porque não há benchmark por modelo, idade e região.':'Não é mediana nem específica para o seu carro: serve só de contexto. O app não dá nota por ela.');
   kp('op','k10','Custo operacional por km',pk(X.oper),X.oper!==null?'Real':'Sem dados','Energia + manutenção'+(C.ext?' + extras':''),'custo de energia/km + manutenção/km'+(C.ext?' + (extras mensais × 12 ÷ km/ano)':''),perTxt,srcRec+(C.ext?' e extras informados':''),X.nf>=5&&X.T.n>=5?'Média':'Baixa','Pedágio, estacionamento e lavagem entram só se você informar o valor mensal médio abaixo. Sem benchmark comparável por categoria, o app não dá nota para esse indicador.');
   kp('op','k11','Perfil de utilização',X.kmY?nf(Math.round(X.kmY))+' km/ano':'—',X.kmY?'Real':'Sem dados',X.kmY?`cerca de ${nf(Math.round(X.kmY/12))} km por mês`:'Precisa de 2 registros com km','km do período × 365 ÷ dias do período',perTxt,srcRec,'Média','');
   const part=X.have.length,faltam=X.miss.join(', ');
@@ -793,7 +782,7 @@ function vCkCusto(){
   if(X.miss.length)recs.push({p:3,t:'Completar os dados do TCO',imp:'Mostra o custo real do carro',urg:'Baixa',comp:'Baixa',custo:'R$ 0',ret:'Decisão melhor sobre manter ou trocar',risco:`Sem ${faltam.toLowerCase()}, o TCO é subestimado`});
   recs.sort((a,b)=>a.p-b.p);const top=recs.slice(0,3);
   const strong=[],att=[],waste=[];
-  if(sc.en!==null&&sc.en>=75)strong.push(`Consumo a ${Math.round(avgv/R.gc*100)}% da referência urbana do Inmetro`);
+  if(R&&sc.en!==null&&sc.en>=75)strong.push(`Consumo a ${Math.round(avgv/R.gc*100)}% da referência urbana do Inmetro`);
   if(share!==null&&share>=.7)strong.push(`${Math.round(share*100)}% da despesa de manutenção é preventiva`);
   if(prazo!==null&&prazo>=75)strong.push(`${prazo}% do plano do fabricante em dia`);
   if(sc.en!==null&&sc.en<75)att.push('Consumo abaixo da referência do Inmetro');
@@ -829,7 +818,7 @@ function vCkCusto(){
    ${top.length?`<div><div style="font:500 18px Roboto,sans-serif;color:#fff">Recomendações priorizadas</div><div style="font-size:12px;color:#aab3b9;margin-bottom:8px">Sem fundamento técnico e econômico, o app não recomenda trocar peça, serviço ou carro</div><div style="display:flex;flex-direction:column;gap:8px">${top.map((r,i)=>`<div style="padding:12px 14px;border-radius:16px;background:#15181a;border:1px solid #262b2e"><div class="row" style="gap:10px;align-items:center"><span class="bn" style="font-size:24px;color:var(--tq)">${i+1}</span><div style="font:500 14px Roboto,sans-serif;color:#fff">${r.t}</div></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-top:8px;font-size:12px">${[['Impacto',r.imp],['Urgência',r.urg],['Complexidade',r.comp],['Custo estimado',r.custo],['Retorno',r.ret],['Risco de não fazer',r.risco]].map(([a,b])=>`<div><span style="color:#9aa3a8">${a}</span><br>${b}</div>`).join('')}</div></div>`).join('')}</div></div>`:''}
    ${IEEV_DIMS.map(d=>`<div style="font:500 12px Roboto,sans-serif;letter-spacing:.06em;color:#00D2BE;margin:6px 0 -4px">${d[1].toUpperCase()} · PESO ${d[2]}%</div>${K.filter(x=>x.dim===d[0]).map(card).join('')}`).join('')}
    <div class="dk" style="border-radius:20px"><b style="font-weight:500;font-size:16px">Seus custos fixos e extras</b><p style="font-size:12px;line-height:1.4;color:#c8c8ce;margin:4px 0 10px">Valores em reais, que só você sabe. O IPVA já vem do valor venal do Sivei.</p>
-    <div style="display:flex;flex-direction:column;gap:10px">${inp('c_seg','Seguro (R$ por ano)',C.seg,'ex.: 3.200,00')}${inp('c_lic','Licenciamento (R$ por ano)',C.lic,'taxa do Detran-SP')}${inp('c_ext','Pedágio, estacionamento e lavagem (R$ por mês)',C.ext,'ex.: 120,00')}${inp('c_f12','Valor FIPE de 12 meses atrás (R$)',C.fipe12,'consulte fipe.org.br')}</div>
+    <div style="display:flex;flex-direction:column;gap:10px">${inp('c_seg','Seguro (R$ por ano)',C.seg,'0')}${inp('c_lic','Licenciamento (R$ por ano)',C.lic,'0')}${inp('c_ext','Pedágio, estacionamento e lavagem (R$ por mês)',C.ext,'0')}${inp('c_f12','Valor FIPE de 12 meses atrás (R$)',C.fipe12,'0')}</div>
     <button class="btn w" data-act="savecosts" style="margin-top:12px">Salvar</button></div>
    <p style="font-size:11px;color:#9aa3a8;margin:0">Valores nominais, sem correção pela inflação (IPCA ainda não aplicado). Benchmarks por categoria, ano e região (Inmetro, estudos de TCO, Edenred) ainda não estão integrados: sem referência comparável, o app informa a indisponibilidade. Ainda faltam: simulador de decisões (manter, consertar, trocar), peças x mão de obra, garantias, comparação com veículos equivalentes e consumo urbano e rodoviário.</p></div></div>`;
 }
@@ -862,7 +851,7 @@ function vCkKm(){
   const sev=!!v.severo,oi=sev?{km:5000,m:6}:{km:10000,m:12};
   let oil=null;if(oleo&&oleo.km&&rk){const nk=oleo.km+oi.km,dk=dateTo(nk)||base,dt=(()=>{const d=new Date(oleo.date+'T12:00:00');d.setMonth(d.getMonth()+oi.m);return d.toISOString().slice(0,10)})();oil={nk,dk:km>=nk?base:dk,dt,first:(km>=nk||dk<=dt)?'km':'prazo'}}
   const fixo=[];let fixoA=0;if(v.venal&&v.venal.value){fixoA+=Math.round(v.venal.value*4)/100;fixo.push('IPVA')}const C=v.costs||{};if(C.seg){fixoA+=C.seg;fixo.push('seguro')}if(C.lic){fixoA+=C.lic;fixo.push('licenciamento')}
-  const age=v.year?Math.max(1,new Date().getFullYear()-Number(v.year)):null,exp=age?age*12000:null;
+  const age=v.year?Math.max(1,new Date().getFullYear()-Number(v.year)):null,exp=null;
   const tire=S.records.filter(r=>r.type==='servico'&&/pneus:/i.test(r.items||'')).sort((a,b)=>b.date.localeCompare(a.date))[0];
   const dLast=-daysLeft(X.last.date),compPct=Math.round(X.compv/X.pts.length*100);
   const K=[],kp=(dim,id,n,val,tag,one,formula,period,src,conf,note)=>K.push({dim,id,n,val,tag,one,formula,period,src,conf,note:note||''});
@@ -946,7 +935,7 @@ function vCockpit(){
     ${nx?`<div style="font-size:13px;color:#c8c8ce;margin-top:12px">Faltam <b style="color:#fff">${nx.min-M.total} ${nx.min-M.total>1?'pontos':'ponto'}</b> para ${nx.n}.${gain.length?' Maiores ganhos: '+gain.join(' e ')+'.':''}</div>`:'<div style="font-size:13px;color:#c8c8ce;margin-top:12px">Nível máximo. Continue registrando para manter.</div>'}</div>
    <div style="font:500 14px Roboto,sans-serif;color:#c8c8ce;margin-top:4px">De onde vem a nota</div>
    ${pillars}
-   <p style="font-size:12px;color:#c8c8ce;margin:0">A nota combina 4 pilares: Cuidado (35%), Comprovação (25%), Desempenho (25%) e Mercado (15%). Os pesos, as faixas de referência e os níveis são exemplos do protótipo e ainda não foram calibrados com dados reais de mercado.</p></div></div>`;
+   <p style="font-size:12px;color:#c8c8ce;margin:0">A nota combina 4 pilares: Cuidado (35%), Comprovação (25%), Desempenho (25%) e Mercado (15%). Os pesos e os níveis são hipóteses do protótipo, ainda não calibradas com dados reais. Pilar sem dado ou sem referência oficial fica de fora da nota.</p></div></div>`;
 }
 const LV_N=['Bronze','Prata','Ouro','Diamante'],LVC=['#b5803a','#c3c9cf','#e3b445','#7fe6ff'];
 const DOCL={nota:'NOTA FISCAL',recibo:'COMPROVANTE',adesivo:'ADESIVO'};
@@ -964,7 +953,7 @@ function checkpoints(){
     }
     return {...it,kind,last,st,nxK,nxD};
   };
-  return [...PLAN.map(i=>mk(i,'manual')),...MKT.map(i=>mk(i,'mercado'))];
+  return [...(civicG10()?PLAN.map(i=>mk(i,'manual')):[]),...MKT.map(i=>mk(i,'mercado'))];
 }
 function conquistas(){
   const sv=S.records.filter(r=>r.type==='servico'),mi=maintItems(),rs=recallState(),ds=docState(),c=consumo(),cur=c.length?c[c.length-1].kml:null;
@@ -983,11 +972,9 @@ function conquistas(){
    LV('anos','Histórico de longa data','Anos de histórico registrado',yrs,[1,3,5,10],yrs+'a','anos'),
    LV('km','Marcos de km','Quilometragem do carro',kmAtual(),[25000,50000,100000,200000],Math.round([25000,50000,100000,200000].filter(x=>kmAtual()>=x).pop()/1000||0)+'k','km'),
    LV('prova','Km comprovado','% dos serviços com km comprovado',kp,[25,50,70,90],kp+'%','%'),
-   BO('rev','Revisão em dia','Sem pendências de manutenção no manual',mi.length===0,mi.length?`Faltam ${mi.length} ${mi.length>1?'itens':'item'}`:''),
+   BO('rev','Revisão em dia','Sem pendências de manutenção no manual',civicG10()&&mi.length===0,civicG10()?(mi.length?`Faltam ${mi.length} ${mi.length>1?'itens':'item'}`:''):'Sem plano do fabricante para este modelo'),
    BO('doc','Documentos em dia','IPVA, licenciamento e seguro',ds.k==='ok',ds.k==='ok'?'':'Há documento atrasado ou perto do prazo'),
    BO('rc','Ficha limpa','Recall consultado e sem campanha aberta',rs.k==='ok',rs.k==='ok'?'':'Faça a consulta de recall'),
-   BO('eco','Econômico','Consumo de 9,5 km/l ou mais (referência de exemplo)',cur!==null&&cur>=9.5,cur!==null?`Hoje ${nf(cur,1)} km/l`:'Sem abastecimentos'),
-   BO('fipe','Valorizado','Valor sugerido igual ou acima da FIPE',!!fp&&ff.adj>=0,''),
    BO('pneu','Pneus carimbados','Pneus ou rodízio registrados dentro da referência',!!tire&&(tire.st==='ok'||tire.st==='wr'),'Sem carimbo de pneus')
   ];
 }
@@ -1006,6 +993,7 @@ const MI=[
  {id:'arref',n:'Líquido de arrefecimento',s:'Arrefecimento',pi:7}];
 const INSP='Também previsto no manual a cada 10 mil km: rodízio dos pneus e inspeção de freios, suspensão, direção e mangueiras. Esses itens não exigem comprovante aqui.';
 function marcos(){
+  if(!civicG10())return {list:[],c:{ok:0,self:0,part:0,miss:0,due:0}};
   const km=kmAtual(),G=cdGrid,sv=S.records.filter(r=>r.type==='servico'&&r.km);
   const itv=m=>PLAN[m.pi].km;
   const as={};
@@ -1108,13 +1096,13 @@ function vDossie(){
   }
   else{
     const tm=cps.filter(x=>x.kind==='manual');
-    body=`<p class="mu" style="margin:0">Itens exigidos pelo manual do Civic. Toque num cartão para ver os detalhes.</p>
-     <h2 style="font-size:16px;margin:6px 0 0">Revisões a cada 10 mil km</h2>
-     ${MC.list.length?'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'+MC.list.map(mcard).join('')+'</div>':'<div class="card">Registre um serviço com óleo para começar as revisões.</div>'}
+    body=`<p class="mu" style="margin:0">${civicG10()?'Itens exigidos pelo manual do Civic. Toque num cartão para ver os detalhes.':'Ainda não temos o plano de manutenção do fabricante para este modelo, então não mostramos revisões nem prazos do manual. Os serviços que você registrar aparecem no Histórico e nas Notas.'}</p>
+     ${civicG10()?'<h2 style="font-size:16px;margin:6px 0 0">Revisões a cada 10 mil km</h2>':''}
+     ${!civicG10()?'':MC.list.length?'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'+MC.list.map(mcard).join('')+'</div>':'<div class="card">Registre um serviço com óleo para começar as revisões.</div>'}
      ${tm.length?`<h2 style="font-size:16px;margin:6px 0 0">Por prazo</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${tm.map(ccard).join('')}</div>`:''}`;
   }
   return hero('Caderneta de manutenção',`${esc(v.model)} ${v.plate?'· '+esc(v.plate):''}`)+`<div class="pg">
-  <div class="hd" style="border-radius:20px"><div class="row sp"><span class="big" style="font-size:30px;line-height:1.1">${MC.c.ok} de ${MC.c.due} revisões comprovadas</span></div><div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><span class="ch c-ok">${MC.c.ok} comprovadas</span><span class="ch c-wr">${MC.c.part+MC.c.self} parciais</span><span class="ch c-er">${MC.c.miss} sem registro</span><span class="ch c-nt">${money(tot)} investidos</span></div></div>
+  <div class="hd" style="border-radius:20px"><div class="row sp"><span class="big" style="font-size:30px;line-height:1.1">${civicG10()?`${MC.c.ok} de ${MC.c.due} revisões comprovadas`:`${list.length} serviço${list.length===1?'':'s'} registrado${list.length===1?'':'s'}`}</span></div><div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${civicG10()?`<span class="ch c-ok">${MC.c.ok} comprovadas</span><span class="ch c-wr">${MC.c.part+MC.c.self} parciais</span><span class="ch c-er">${MC.c.miss} sem registro</span>`:''}<span class="ch c-nt">${money(tot)} investidos</span></div></div>
   <button class="btn" data-act="copydoss">Compartilhar caderneta</button>
   <button class="btn o" data-go="add" style="width:100%">+ Novo carimbo: fotografar a nota fiscal</button>
   ${seg}${body}
@@ -1278,7 +1266,7 @@ const ALCATS=[['manut','Manutenção por km e prazo'],['marco','Marcos do manual
 function alCfg(){const v=S.vehicle;const d={push:true,email:true,mail:(S.user&&S.user.email)||'',km:1000,days:45,cats:{manut:1,marco:1,docs:1,gar:1,rec:1},sent:{},log:[]};v.alerts=Object.assign(d,v.alerts||{});v.alerts.cats=Object.assign({manut:1,marco:1,docs:1,gar:1,rec:1},v.alerts.cats||{});return v.alerts}
 function alertList(){
   const v=S.vehicle,A=alCfg(),km=kmAtual(),out=[],C=A.cats;
-  if(C.manut)PLAN.forEach(it=>{
+  if(C.manut&&civicG10())PLAN.forEach(it=>{
     const last=S.records.filter(r=>r.type==='servico'&&it.re.test(r.items||'')).sort((a,b)=>b.date.localeCompare(a.date))[0];if(!last)return;
     const nk=it.km&&last.km?last.km+it.km:null,kl=nk!==null?nk-km:null,nd=it.m?addM(last.date,it.m):null,dl=nd?daysLeft(nd):null;
     const hk=kl!==null&&kl<=A.km,hd=dl!==null&&dl<=A.days;if(!hk&&!hd)return;
@@ -1286,7 +1274,7 @@ function alertList(){
     if(hk)parts.push(kl<0?`passou ${nf(-kl)} km do previsto (${nf(nk)} km)`:`faltam ${nf(kl)} km (previsto aos ${nf(nk)} km)`);
     if(hd)parts.push(dl<0?`prazo venceu em ${fdate(nd)}`:`prazo em ${fdate(nd)} (${dl} dias)`);
     out.push({id:'m:'+it.n+':'+(nk||nd),cat:'manut',over,t:it.n,when:parts.join(' · '),what:`Agende ${it.n.toLowerCase()}. Último registro: ${nf(last.km||0)} km em ${fdate(last.date)}. Antes de fechar, veja preços de referência e seu histórico no Guia de Contratação.`,src:it.src})});
-  if(C.marco){const G=cdGrid||10000,K=(Math.floor(km/G)+1)*G,rest=K-km;
+  if(C.marco&&civicG10()){const G=cdGrid||10000,K=(Math.floor(km/G)+1)*G,rest=K-km;
     if(rest<=A.km){const its=MI.filter(m=>!m.soft&&K%PLAN[m.pi].km===0&&!(m.id==='arref'&&K<200000)).map(m=>m.n);
       out.push({id:'k:'+K,cat:'marco',over:false,t:`Marco de ${nf(K)} km`,when:`faltam ${nf(rest)} km (hoje ${nf(km)} km)`,what:its.length?`Itens previstos no manual para este marco: ${its.join(', ').toLowerCase()}. Separe a nota fiscal de cada serviço para ganhar o carimbo do marco.`:'Sem itens previstos no manual para este marco.',src:'Manual do proprietário Honda Civic'})}}
   if(C.docs)DOCS.forEach(d=>{const dt=(v.docs||{})[d[0]],n=daysLeft(dt);if(n===null||n>A.days)return;
@@ -1340,7 +1328,7 @@ function vReport(){
   const lf=last(/filtro de ar/i);if(lf)hl.push(`Filtro de ar trocado em ${fdate(lf.date)}.`);
   const lp=last(/pneus:/i);if(lp)hl.push(`4 pneus novos (${(lp.items.match(/Milever[^()]*|[A-Z][a-z]+ [A-Z]{1,3}\d+ \d{3}\/\d{2}R\d{2}/)||['marca a informar'])[0].trim()}) comprados em ${fdate(lp.date)}.`);
   const la=last(/alinhamento/i);if(la)hl.push(`Alinhamento e balanceamento em ${fdate(la.date)} (antes dos pneus novos).`);
-  const fv=v.fipe&&v.fipe.value?Number(v.fipe.value):null,ff=fv?fipeFactors():null,sug=fv?Math.round(fv*(1+ff.adj/100)/100)*100:null;
+  const fv=v.fipe&&v.fipe.value?Number(v.fipe.value):null,ff=null,sug=null;
   const mk=v.mkt,c=consumo().filter(x=>x.fuel==='Gasolina'),avg=c.length?c.reduce((s,x)=>s+x.kml,0)/c.length:null;
   const M=ckModel(),T=M.total!==null?TIERS[tierOf(M.total)]:null,rs=recallState();
   const att=[];I.items.filter(i=>i.t==='km'&&(i.k==='er'||i.k==='wr')&&i.conf!=='Baixa').forEach(i=>att.push(`${i.n}: ${i.one} (${i.conf==='Alta'?'plano do manual':'referência de mercado'}).`));
@@ -1362,7 +1350,7 @@ function vReport(){
   const SLb={ok:['Comprovada','g'],self:['Autodeclarada','n'],part:['Parcial','a'],miss:['Sem registro','a']};
   const docs=v.docs||{};
   const docsL=[];if(v.crlv)docsL.push(`Licenciamento ${v.crlv.exercicio}: CRLV emitido em ${fdate(v.crlv.emitido)}.`);if(docs.ipva)docsL.push(`IPVA: próximo vencimento em ${fdate(docs.ipva)} (calendário de São Paulo).`);if(docs.lic)docsL.push(`Licenciamento seguinte: previsto para ${fdate(docs.lic)}.`);
-  const lastPI=id=>{const m=MI.find(q=>q.id===id);if(!m)return null;const r=sv.find(r=>PLAN[m.pi].re.test(r.items||''));return r?`${fdate(r.date)}${r.km?` · ${r.kmOrigin==='estimado'?'~':''}${nf(r.km)} km`:''}`:'sem registro'};
+  const lastPI=id=>{const m=MI.find(q=>q.id===id);if(!m||!civicG10())return null;const r=sv.find(r=>PLAN[m.pi].re.test(r.items||''));return r?`${fdate(r.date)}${r.km?` · ${r.kmOrigin==='estimado'?'~':''}${nf(r.km)} km`:''}`:'sem registro'};
   const now_=I.items.filter(i=>(i.k==='er'||i.k==='wr')&&i.conf!=='Baixa'),tyreSz=((lp&&lp.items.match(/\d{3}\/\d{2}R\d{2}/))||[''])[0];
   const ofiDoc=()=>{
    const RS=n=>money(n),P=re=>sv.find(r=>re.test(r.items||'')&&+r.value>0),PD=provData();
@@ -1416,37 +1404,39 @@ ${full?`<h3>Confiabilidade das evidências</h3><table style="table-layout:fixed"
   ${full?`<div class="two"><div><h3>Documentos</h3><ul>${docsL.map(x=>`<li>${x}</li>`).join('')||'<li>Sem datas informadas.</li>'}</ul></div><div><h3>Recalls</h3><ul><li>${v.recallChecked?`Consulta em ${fdate(v.recallChecked)}${v.recallSrc?` (${esc(v.recallSrc)})`:''}: ${rs.k==='ok'?'nenhuma campanha aberta.':rs.cmp+'.'}`:'Ainda não consultados no app.'}</li></ul></div></div>`:''}
   ${full&&o.cock&&T?`<h3>Indicador de cuidado (Cockpit)</h3><div>Nível <b>${T.n}</b>, ${M.total} de 100. Indicador interno do app, calculado com os registros acima; não é laudo nem avaliação.</div>`:''}
   ${full&&o.con&&avg?`<h3>Consumo e custo por km</h3><div>Média registrada de ${nf(avg,1)} km/l com gasolina (${c.length} tanques cheios). Referência do Inmetro para este modelo: 10,6 km/l na cidade e 12,9 na estrada.${ov&&CK?` Custo registrado de manutenção: ${money(CK.sv).replace('R$ ','R$ ')} por km rodado${CK.hasFuel?`; com combustível, ${money(CK.total)} por km`:''} (valores nominais, sem correção pela inflação).`:''}</div>`:''}
-  ${o.mer&&fv&&anu?`<h3>Referência de valor</h3><div>Tabela FIPE (${v.fipe.month?fdate(v.fipe.month+'-01').slice(3):'a informar'}): <b>${money(fv).replace(',00','')}</b>${mk?`. Anúncios parecidos em SP: ${money(mk.p25).replace(',00','')} a ${money(mk.p75).replace(',00','')}`:''}. Sugerido: ${money(sug).replace(',00','')}. Referência, não avaliação.</div>`:''}
-  ${o.mer&&fv&&!ofi&&!anu?`<h3>Referência de valor</h3><div>Tabela FIPE (${v.fipe.month?fdate(v.fipe.month+'-01').slice(3):'mês a informar'}): <b>${money(fv).replace(',00','')}</b>.${mk?` Anúncios parecidos em São Paulo: faixa mais comum de ${money(mk.p25).replace(',00','')} a ${money(mk.p75).replace(',00','')}, mediana de ${money(mk.med).replace(',00','')} (${mk.n} anúncios, ${fdate(mk.date)}).`:''} Valor sugerido pelo histórico de cuidado: ${money(sug).replace(',00','')}. É uma referência, não uma avaliação.</div>`:''}
+  ${o.mer&&fv&&anu?`<h3>Referência de valor</h3><div>Tabela FIPE (${v.fipe.month?fdate(v.fipe.month+'-01').slice(3):'a informar'}): <b>${money(fv).replace(',00','')}</b>${mk?`. Anúncios parecidos em SP: ${money(mk.p25).replace(',00','')} a ${money(mk.p75).replace(',00','')}`:''}. Valor informado pelo dono, referência, não avaliação.</div>`:''}
+  ${o.mer&&fv&&!ofi&&!anu?`<h3>Referência de valor</h3><div>Tabela FIPE (${v.fipe.month?fdate(v.fipe.month+'-01').slice(3):'mês a informar'}): <b>${money(fv).replace(',00','')}</b>.${mk?` Anúncios parecidos em São Paulo: faixa mais comum de ${money(mk.p25).replace(',00','')} a ${money(mk.p75).replace(',00','')}, mediana de ${money(mk.med).replace(',00','')} (${mk.n} anúncios, ${fdate(mk.date)}).`:''} É uma referência informada pelo dono, não uma avaliação.</div>`:''}
   ${o.pen&&(anu?att.slice(0,2):att.concat(gaps,divs)).length?`<h3>Pontos de atenção (transparência)</h3><ul>${(anu?att.slice(0,2):att.concat(gaps,divs)).map(x=>`<li>${x}</li>`).join('')}</ul>`:''}</div>
   ${full?`<h3>Metodologia e fontes</h3><div style="font-size:10.5px">A: média dos marcos do manual (comprovado 100, autodeclarado 75, parcial 50, sem registro 0). B: 70% pela parcela de serviços com documento e 30% pela parcela de km com foto ou nota. C: exige inspeção técnica independente, ainda não disponível. Pesos são hipóteses em calibração. Fontes: manual do proprietário, Inmetro, Tabela FIPE, Sefaz-SP, site oficial da Honda e anúncios públicos em ${esc(mk?mk.src:'—')}.</div>`:ofi?`<h3>Para a revisão</h3><div>Próxima revisão do manual: ${nxt?nf(nxt.K)+' km':'—'}. Itens previstos: ${nxt?nxt.its.filter(x=>!x.soft).map(x=>x.n.toLowerCase()).join(', '):'—'}. Km atual: ${nf(km)}. Óleo especificado: 0W-20 (Honda).</div>`:`<div class="qr"><div class="qb">QR</div><div><b>Versão completa com todos os documentos</b><br>${anu?'QR Code e link, liberados pelo proprietário, no app real. Sem link nesta versão de teste.':'No app real, este espaço traz um QR Code e um link, liberados pelo proprietário, que podem ser revogados. Nesta versão de teste, não há link.'}</div></div>`}
   <div class="ft">Passaporte do Veículo, versão 1, ${vid}, emitido em ${fdate(todayIso())}. Gerado pelo Garagem Car (protótipo) a partir dos registros do proprietário. Não é laudo cautelar, certificação de procedência nem garantia mecânica, e não substitui consulta de débitos e restrições. Km e itens “autodeclarados” não têm comprovação documental. Não contém CPF, Renavam nem chassi completo. Referências: manual do proprietário (Honda Civic 2018), Inmetro, Tabela FIPE, Sefaz-SP e site oficial da Honda (recalls).</div></div>`;
   const tg=(k,l)=>`<button data-act="rp:${k}" style="all:unset;box-sizing:border-box;display:flex;gap:10px;align-items:center;width:100%;padding:9px 0;cursor:pointer;font:400 14px Roboto,sans-serif"><span style="flex:none;width:22px;height:22px;border-radius:7px;border:1.5px solid ${o[k]?'#00897B':'#8b9196'};background:${o[k]?'#00897B':'transparent'};color:#fff;display:grid;place-items:center;font-weight:700">${o[k]?'✓':''}</span><span style="flex:1">${l}</span></button>`;
   return hero('Passaporte do veículo','PDF para anunciar ou mostrar ao comprador',['home','← Início'])+`<div class="pg" style="padding-top:14px">
    <div class="card" style="border-radius:22px"><b style="font-weight:500;font-size:16px">O que incluir</b><div class="mu" style="font-size:12px;margin:2px 0 6px">Você decide o que o comprador vê. CPF, Renavam e chassi completo nunca entram.</div>
-    <div style="padding:6px 0 4px"><span style="font-size:14px">Modelo</span><div class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px">${[['completo','Completo'],['comercial','Para o comprador'],['anuncio','Anúncio (1 página)'],['oficina','Contratação']].map(t=>`<button class="btn ${(o.ver||'completo')===t[0]?'':'o'}" data-act="rp:tpl:${t[0]}" style="min-height:36px;padding:0 13px;font-size:13px">${t[1]}</button>`).join('')}</div>${o.ver==='oficina'?`<div style="margin-top:12px;border-top:1px solid #e0e4e6;padding-top:10px"><b style="font-weight:500;font-size:14px">Sua experiência com cada prestador</b><div class="mu" style="font-size:12px;margin:2px 0 4px">A nota entra na recomendação do relatório.</div>${provData().map(x=>`<div style="padding:6px 0;border-top:1px solid #eef1f2"><div class="row sp"><span style="font-size:14px">${esc(x.name)}</span><span class="mu" style="font-size:12px">índice ${x.score}</span></div><div class="row" style="gap:2px;align-items:center;flex-wrap:wrap">${[1,2,3,4,5].map(i=>`<button data-act="pv:${encodeURIComponent(x.name)}:${i}" aria-label="${i} estrelas" style="all:unset;cursor:pointer;font-size:24px;padding:3px 2px;color:${i<=x.stars?'#d99a00':'#8b9196'}">${i<=x.stars?'★':'☆'}</button>`).join('')}<span style="flex:1"></span><button class="btn ${x.again===true?'':'o'}" data-act="pva:${encodeURIComponent(x.name)}:1" style="min-height:32px;padding:0 12px;font-size:12px">Voltaria</button><button class="btn ${x.again===false?'':'o'}" data-act="pva:${encodeURIComponent(x.name)}:0" style="min-height:32px;padding:0 12px;font-size:12px">Não voltaria</button></div></div>`).join('')}<button class="lk" data-go="prov" style="min-height:0;margin-top:6px">Ver como o índice é calculado</button></div><div style="margin-top:10px;border-top:1px solid #e0e4e6;padding-top:10px"><span style="font-size:13px">Marca de óleo preferida</span><div class="row" style="gap:8px;margin-top:6px"><input id="pf_oleo" value="${esc((v.prefs&&v.prefs.oleo)||'')}" placeholder="Ex.: Idemitsu" style="flex:1;min-height:40px;border:1.5px solid #8b9196;border-radius:12px;padding:0 12px;font:400 15px Roboto,sans-serif"><button class="btn o" data-act="savepref" style="min-height:40px;padding:0 16px">Salvar</button></div></div>`:''}</div>
+    <div style="padding:6px 0 4px"><span style="font-size:14px">Modelo</span><div class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px">${[['completo','Completo'],['comercial','Para o comprador'],['anuncio','Anúncio (1 página)'],...(civicG10()?[['oficina','Contratação']]:[])].map(t=>`<button class="btn ${(o.ver||'completo')===t[0]?'':'o'}" data-act="rp:tpl:${t[0]}" style="min-height:36px;padding:0 13px;font-size:13px">${t[1]}</button>`).join('')}</div>${o.ver==='oficina'?`<div style="margin-top:12px;border-top:1px solid #e0e4e6;padding-top:10px"><b style="font-weight:500;font-size:14px">Sua experiência com cada prestador</b><div class="mu" style="font-size:12px;margin:2px 0 4px">A nota entra na recomendação do relatório.</div>${provData().map(x=>`<div style="padding:6px 0;border-top:1px solid #eef1f2"><div class="row sp"><span style="font-size:14px">${esc(x.name)}</span><span class="mu" style="font-size:12px">índice ${x.score}</span></div><div class="row" style="gap:2px;align-items:center;flex-wrap:wrap">${[1,2,3,4,5].map(i=>`<button data-act="pv:${encodeURIComponent(x.name)}:${i}" aria-label="${i} estrelas" style="all:unset;cursor:pointer;font-size:24px;padding:3px 2px;color:${i<=x.stars?'#d99a00':'#8b9196'}">${i<=x.stars?'★':'☆'}</button>`).join('')}<span style="flex:1"></span><button class="btn ${x.again===true?'':'o'}" data-act="pva:${encodeURIComponent(x.name)}:1" style="min-height:32px;padding:0 12px;font-size:12px">Voltaria</button><button class="btn ${x.again===false?'':'o'}" data-act="pva:${encodeURIComponent(x.name)}:0" style="min-height:32px;padding:0 12px;font-size:12px">Não voltaria</button></div></div>`).join('')}<button class="lk" data-go="prov" style="min-height:0;margin-top:6px">Ver como o índice é calculado</button></div><div style="margin-top:10px;border-top:1px solid #e0e4e6;padding-top:10px"><span style="font-size:13px">Marca de óleo preferida</span><div class="row" style="gap:8px;margin-top:6px"><input id="pf_oleo" value="${esc((v.prefs&&v.prefs.oleo)||'')}" placeholder="Ex.: Idemitsu" style="flex:1;min-height:40px;border:1.5px solid #8b9196;border-radius:12px;padding:0 12px;font:400 15px Roboto,sans-serif"><button class="btn o" data-act="savepref" style="min-height:40px;padding:0 16px">Salvar</button></div></div>`:''}</div>
     <div class="row sp" style="padding:8px 0;align-items:center"><span style="font-size:14px">Placa</span><button class="btn o" data-act="rp:pl" style="min-height:36px;padding:0 14px">${{parcial:'Parcial (PZF••••)',completa:'Completa',oculta:'Oculta'}[o.pl]}</button></div>
     ${tg('val','Valores pagos em cada serviço')}${tg('mer','Referência de valor (FIPE e mercado)')}${tg('con','Consumo médio')}${tg('cock','Nível do Cockpit')}${tg('pen','Pontos de atenção conhecidos')}</div>
    <div class="row" style="gap:10px"><button class="btn" data-act="rpprint" style="flex:1">Salvar como PDF</button></div>
    <p class="mu" style="font-size:12px;margin:0">Ao tocar, abre a impressão do aparelho: escolha “Salvar como PDF”. Se nada abrir aqui no protótipo, use o menu do navegador, Imprimir. No app real, o PDF é gerado e compartilhado direto, por WhatsApp ou e-mail.</p>
    ${body}</div>`;
 }
-let pfDel=false;
+let pfDel=false,pfDraft=null,pfErr='';
 function usr(){S.user=Object.assign({name:'',email:'',whats:'',city:'São Paulo',bio:true,priv:{anon:false,ofertas:false,prest:false},privDate:''},S.user||{});S.user.priv=Object.assign({anon:false,ofertas:false,prest:false},S.user.priv||{});return S.user}
 const fmtTel=d=>{d=String(d||'').replace(/\D/g,'').slice(0,11);return d.length>=11?`(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`:d.length>=10?`(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`:d};
 function vProfile(){
   const u=usr(),dash='border-top:1px solid #e3e6e8',inp='width:100%;min-height:44px;border:1.5px solid #8b9196;border-radius:12px;padding:0 12px;font:400 15px Roboto,sans-serif;box-sizing:border-box;background:#fff';
   const sw=(on,act,label,sub)=>`<button data-act="${act}" style="all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;padding:11px 0;cursor:pointer"><span style="flex:1"><b style="display:block;font:500 15px Roboto,sans-serif">${label}</b>${sub?`<span class="mu" style="font-size:12px;line-height:1.4;display:block">${sub}</span>`:''}</span><span style="flex:none;width:46px;height:28px;border-radius:99px;background:${on?'#00695C':'#c5cacd'};position:relative"><span style="position:absolute;top:3px;left:${on?21:3}px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .15s"></span></span></button>`;
   const row=(act,label,sub)=>`<button data-act="${act}" style="all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;padding:12px 0;cursor:pointer;${dash}"><span style="flex:1"><b style="display:block;font:500 15px Roboto,sans-serif">${label}</b><span class="mu" style="font-size:12px;line-height:1.4;display:block">${sub}</span></span><span style="color:#00695C;font-size:20px">›</span></button>`;
+  const dr=pfDraft||{name:u.name,email:u.email,whats:fmtTel(u.whats),city:u.city};
   const nm=u.name||'Você',L=(t,id)=>`<label class="l" for="${id}" style="display:block;margin-top:10px">${t}</label>`;
   return `<div class="hd" style="border-radius:0 0 28px 28px"><button class="lk" data-go="garage" style="color:#00D2BE">← Minha garagem</button><div class="row" style="gap:14px;margin-top:8px;align-items:center"><div class="stk" style="width:64px;height:64px;background:#00D2BE;border-color:#00D2BE;color:#0B0D0E;font-size:30px">${esc(nm[0].toUpperCase())}</div><div><h1 class="big" style="font-size:36px">Perfil</h1><div style="font-size:13px;color:#c8c8ce">${esc(nm)}${u.email?' · '+esc(u.email):''}</div></div></div></div>
   <div class="pg" style="padding-top:14px">
    <div class="card" style="border-radius:22px"><b style="font-weight:500;font-size:16px">Dados e contatos</b>
-    ${L('Nome','pf_name')}<input id="pf_name" autocomplete="name" style="${inp}" value="${esc(u.name)}">
-    ${L('E-mail','pf_email')}<input id="pf_email" type="email" inputmode="email" autocomplete="email" placeholder="nome@exemplo.com" style="${inp}" value="${esc(u.email)}">
-    ${L('WhatsApp (com DDD)','pf_whats')}<input id="pf_whats" type="tel" inputmode="tel" autocomplete="tel" placeholder="(11) 90000-0000" style="${inp}" value="${esc(fmtTel(u.whats))}">
-    ${L('Cidade','pf_city')}<input id="pf_city" autocomplete="address-level2" style="${inp}" value="${esc(u.city)}">
+    ${L('Nome','pf_name')}<input id="pf_name" autocomplete="name" style="${inp}" value="${esc(dr.name)}">
+    ${L('E-mail','pf_email')}<input id="pf_email" type="email" inputmode="email" autocomplete="email" placeholder="nome@exemplo.com" style="${inp}" value="${esc(dr.email)}">
+    ${L('WhatsApp (com DDD)','pf_whats')}<input id="pf_whats" type="tel" inputmode="tel" autocomplete="tel" placeholder="(11) 90000-0000" style="${inp}" value="${esc(dr.whats)}">
+    ${L('Cidade','pf_city')}<input id="pf_city" autocomplete="address-level2" style="${inp}" value="${esc(dr.city)}">
     <p class="mu" style="font-size:11px;margin:6px 0 0">O e-mail é usado nos avisos de manutenção e na recuperação da conta. O WhatsApp serve para contato e, no futuro, para receber avisos: hoje o app não envia mensagens por ele. O app não pede CPF nem Renavam.</p>
+    ${pfErr?`<div role="alert" style="margin-top:10px;padding:10px 12px;border-radius:12px;background:#ffdad6;color:#93000a;font-size:13px">${esc(pfErr)}</div>`:''}
     <button class="btn" data-act="pf:save" style="width:100%;margin-top:12px">Salvar dados</button></div>
    <div class="card" style="border-radius:22px"><b style="font-weight:500;font-size:16px">Privacidade</b><p class="mu" style="font-size:12px;margin:2px 0 4px">Tudo desligado até você permitir. Dá para mudar a qualquer momento${u.privDate?` (última mudança em ${fdate(u.privDate)})`:''}.</p>
     ${sw(u.priv.anon,'pf:p:anon','Dados anônimos de preço','Ajudam a montar referências de preço por região, sem nome, placa ou chassi')}
@@ -1489,7 +1479,13 @@ function vGarage(){
   ${(()=>{const u=usr(),n=S.garage.reduce((a,g)=>a+(g.records||[]).length,0);if(!n)return '';const d=u.lastBackup?Math.floor((new Date(todayIso())-new Date(u.lastBackup))/864e5):null;return d===null||d>=7?`<button class="card row sp" data-act="pf:export" style="border:1.5px solid #b98200;background:#fff8e6;cursor:pointer;border-radius:16px;text-align:left"><span style="font-size:13px"><b style="font-weight:500">${d===null?'Você ainda não fez backup.':'Último backup há '+d+' dias.'}</b><br>Os dados ficam só neste aparelho. Toque para salvar uma cópia.</span><span style="color:#8a5a00;font-size:20px">›</span></button>`:''})()}
   <div class="row sp"><span class="mu">${S.garage.length} ${S.garage.length>1?'veículos':'veículo'}</span><span style="display:flex;gap:14px;flex:none"><button class="lk" data-act="logout">Sair</button></span></div></div>`;
 }
-function render(){
+function render(){render0();navSync()}
+let navStack=[],navLast=null,navPop=false;
+function navSnap(){const g=S.vehicle?S.garage.find(x=>x.info===S.vehicle):null;return {v:g?g.id:null,view,ck:view==='cockpit'?ckPage:null}}
+function navKey(n){return (n.v||'-')+'|'+n.view+'|'+(n.ck||'')}
+function navSync(){if(boot||navPop)return;const n=navSnap(),k=navKey(n);if(navLast===null){navLast=k;navStack=[n];try{history.replaceState({gc:0},'')}catch(e){}return}if(k===navLast)return;navLast=k;navStack.push(n);try{history.pushState({gc:navStack.length-1},'')}catch(e){}}
+window.addEventListener('popstate',e=>{if(boot||!navStack.length)return;const i=e.state&&typeof e.state.gc==='number'?e.state.gc:0;if(i>=navStack.length)return;navStack=navStack.slice(0,i+1);const n=navStack[i];navPop=true;try{const cur=S.vehicle?S.garage.find(x=>x.info===S.vehicle):null;if(n.v){if(!cur||cur.id!==n.v)enter(n.v)}else if(cur)leave();view=n.view;if(n.view==='cockpit')ckPage=n.ck||null;if(n.view==='add'&&!form)form=null;navLast=navKey(n);render0();window.scrollTo(0,0)}finally{navPop=false}});
+function render0(){
   const app=$('#app'),tm=toastMsg?`<div class="toast">${esc(toastMsg)}</div>`:'';
   if(boot==='splash'){app.innerHTML=vSplash();return}
   if(boot==='login'){app.innerHTML=vLogin()+tm;return}
@@ -1516,7 +1512,7 @@ document.addEventListener('click',e=>{
   const el=e.target.closest('[data-car],[data-go],[data-act],[data-hv],[data-tab],[data-del],[data-selall],[data-ck],[data-cd],[data-mk],[data-ds]');if(!el)return;
   if(form&&view==='add'&&(el.dataset.tab))readForm();
   if(el.dataset.car){enter(el.dataset.car);render();window.scrollTo(0,0);return}
-  if(el.dataset.go)pfDel=false;
+  if(el.dataset.go){pfDel=false;pfDraft=null;pfErr=''}
   if(el.dataset.go==='garage'){leave();render();window.scrollTo(0,0);return}
   if(el.dataset.go&&el.dataset.go.startsWith('ck:')){ckPage=el.dataset.go.slice(3);view='cockpit';render();window.scrollTo(0,0);return}
   if(el.dataset.go){if(el.dataset.go==='add')form=null;if(el.dataset.go==='cockpit')ckPage=null;view=el.dataset.go;render();window.scrollTo(0,0);return}
@@ -1555,11 +1551,10 @@ document.addEventListener('click',e=>{
   if(a==='signup'){toast('Protótipo: o cadastro chega na versão real.');return}
   if(a&&a.startsWith('pf:')){const u=usr(),g=id=>{const e=document.getElementById(id);return e?e.value.trim():null};
     if(a!=='pf:del')pfDel=false;
-    if(a==='pf:save'){const n=g('pf_name'),em=g('pf_email'),w=String(g('pf_whats')||'').replace(/\D/g,''),c=g('pf_city');
-      if(!n){toast('Informe seu nome.');return}
-      if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast('E-mail inválido.');return}
-      if(w&&(w.length<10||w.length>11)){toast('WhatsApp: informe DDD e número.');return}
-      u.name=n;u.email=em;u.whats=w;u.city=c||'São Paulo';save();toast('Perfil salvo.');return}
+    if(a==='pf:save'){const n=g('pf_name'),em=g('pf_email'),wr=g('pf_whats')||'',c=g('pf_city');let w=wr.replace(/\D/g,'');if(w.length>11&&w.slice(0,2)==='55')w=w.slice(2);
+      const bad=!n?'Informe seu nome.':(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em))?'E-mail inválido. Confira se tem @ e o domínio, como nome@exemplo.com.':(w&&(w.length<10||w.length>11))?'WhatsApp: informe o DDD e o número, com 10 ou 11 números. Exemplo: (11) 98765-4321.':'';
+      if(bad){pfDraft={name:n||'',email:em||'',whats:wr,city:c||''};pfErr=bad;render();return}
+      pfDraft=null;pfErr='';u.name=n;u.email=em;u.whats=w;u.city=c||'São Paulo';save();render();toast('Perfil salvo.');return}
     if(a.startsWith('pf:p:')){const k=a.slice(5);u.priv[k]=!u.priv[k];u.privDate=todayIso();save();render();return}
     if(a==='pf:bio'){u.bio=!u.bio;save();render();return}
     if(a==='pf:pass'){toast('Protótipo: não há senha real para alterar.');return}
@@ -1593,7 +1588,7 @@ document.addEventListener('click',e=>{
   if(a==='newcar'){const g=id=>document.getElementById(id).value.trim();if(!g('m')){toast('Informe o modelo do carro.');return}
     S.garage.push({id:uid(),info:{model:g('m'),version:g('vs'),year:g('y'),plate:g('p').toUpperCase(),km:numKm(g('k')),docs:plateDates(g('p'))||{}},records:[]});save();view='garage';toast('Veículo adicionado.');render();return}
   if(a==='platedocs'){const o=plateDates(S.vehicle.plate);if(!o){toast('Sem calendário para esta placa.');return}S.vehicle.docs=Object.assign({},S.vehicle.docs,o);save();render();toast('Datas calculadas pelo final da placa.');return}
-  if(a==='savedocs'){const g=id=>document.getElementById(id).value;S.vehicle.docs={ipva:g('d_ipva'),lic:g('d_lic'),seguro:g('d_seguro')};S.vehicle.fipe={value:numKm(g('fv')),month:g('fm')};{const vv=document.getElementById('vv');if(vv)S.vehicle.venal={value:numKm(vv.value),year:2027,date:todayIso()}}docDraft={};docSel=null;save();view='home';toast('Dados salvos.');render();window.scrollTo(0,0);return}
+  if(a==='savedocs'){const g=id=>document.getElementById(id).value;S.vehicle.docs={ipva:g('d_ipva'),lic:g('d_lic'),seguro:g('d_seguro')};{const fvv=numKm(g('fv')),po=S.vehicle.fipe||{};S.vehicle.fipe={value:fvv||0,month:fvv?(fvv===Number(po.value)&&po.month?po.month:todayIso().slice(0,7)):''}}{const vv=document.getElementById('vv');if(vv)S.vehicle.venal={value:numKm(vv.value),year:2027,date:todayIso()}}docDraft={};docSel=null;save();view='home';toast('Dados salvos.');render();window.scrollTo(0,0);return}
   if(a==='addrc'){const t=document.getElementById('rt').value.trim();if(!t){toast('Descreva a campanha.');return}(S.vehicle.recalls=S.vehicle.recalls||[]).push({id:uid(),title:t,status:document.getElementById('rs').value});save();toast('Campanha adicionada.');render();return}
   if(a==='rcchecked'){S.vehicle.recallChecked=todayIso();save();toast('Registrado.');render();return}
   if(a==='restore'){S=fresh();save();view='garage';toast('Exemplo restaurado.');render();return}
@@ -1604,7 +1599,7 @@ document.addEventListener('change',e=>{
   if(e.target.dataset.rcst){const r=S.vehicle.recalls.find(x=>x.id===e.target.dataset.rcst);if(r){r.status=e.target.value;save();render()}return}
   if(e.target.id==='imp'&&e.target.files[0]){const fl=e.target.files[0],rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result);if(!d||!Array.isArray(d.garagem)||d.garagem.some(g=>!g||!g.info||!Array.isArray(g.records)))throw 0;
       if(S.garage.length&&!confirm('Isto substitui os dados atuais deste aparelho pelos do arquivo. Continuar?'))return;
-      S.garage=d.garagem;S.user=Object.assign({},d.perfil||{});usr().session=true;save();leave();view='garage';toast('Backup restaurado: '+S.garage.length+(S.garage.length>1?' veículos.':' veículo.'));render()}catch(x){toast('Arquivo inválido: use um backup do Garagem Car (.json).')}};rd.readAsText(fl);e.target.value='';return}
+      S.garage=d.garagem;const _n=dedupeAll();S.user=Object.assign({},d.perfil||{});usr().session=true;save();leave();view='garage';toast('Backup restaurado: '+S.garage.length+(S.garage.length>1?' veículos.':' veículo.')+(_n?' Removi '+_n+' registros duplicados.':''));render()}catch(x){toast('Arquivo inválido: use um backup do Garagem Car (.json).')}};rd.readAsText(fl);e.target.value='';return}
   if(e.target.id==='wph'&&e.target.files[0]){readW();shrink(e.target.files[0],d=>{wf.photo=d;render()});return}
   if(e.target.id==='ph2'&&e.target.files[0]){readForm();shrink(e.target.files[0],d=>{form.kmOrigin='foto';form.photo=form.photo||d;toast('Foto anexada. Digite o km que aparece no painel.');render()});return}
   if(e.target.id==='ph'&&e.target.files[0]){if(form.stage==='manual'){readForm();shrink(e.target.files[0],d=>{form.photo=d;render()});return}shrink(e.target.files[0],d=>{form.photo=d;form.stage='manual';toast('Foto anexada. Preencha os dados olhando a nota.');render()})}
@@ -1628,7 +1623,9 @@ function saveRec(){
   save();const fa=fireAlerts();form=null;view=f.tab==='servico'?'hist':'home';toast('Registro salvo.'+(fa?' '+fa:''));render();window.scrollTo(0,0);
 }
 S=load();
+const _dd=dedupeAll();if(_dd)save();
 render();
+if(_dd)setTimeout(()=>toast('Removi '+_dd+' registros duplicados do seu histórico.'),400);
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
 if('serviceWorker' in navigator&&location.protocol.indexOf('http')===0)navigator.serviceWorker.register('sw.js').catch(()=>{});
 startSplash();
