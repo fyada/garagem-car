@@ -261,12 +261,12 @@ const SRC_M='Manual Honda Civic G10 (ed. 2018), p. 5-7';
 const SRC_C='a confirmar na tabela do manual, p. 5-7';
 const PLAN=[
  {n:'Troca de óleo e filtro de óleo',re:/[óo]leo/i,km:10000,m:12,src:'uso normal a confirmar no manual; severo: 5.000 km ou 6 meses'},
- {n:'Filtro de ar do motor',re:/filtro de ar(?![- ]*cond)/i,km:20000,m:12,src:SRC_M},
- {n:'Filtro de cabine (ar-condicionado)',re:/ar[- ]*condicionado|cabine|p[óo]len/i,km:20000,m:12,src:SRC_M},
+ {n:'Filtro de ar do motor',re:/filtro de ar(?![- ]*cond)/i,km:20000,m:12,src:SRC_M,opt:1},
+ {n:'Filtro de cabine (ar-condicionado)',re:/ar[- ]*condicionado|cabine|p[óo]len/i,km:20000,m:12,src:SRC_M,opt:1},
  {n:'Filtro de combustível',re:/combust/i,km:10000,src:SRC_M},
- {n:'Fluido de freio',re:/freio/i,m:36,src:SRC_M},
+ {n:'Fluido de freio',re:/(fluido|l[íi]quido) de freio/i,m:36,src:SRC_M+' (a cada 3 anos, independente da km)'},
  {n:'Fluido do câmbio CVT',re:/c[âa]mbio|cvt/i,km:40000,src:SRC_C},
- {n:'Velas de ignição',re:/vela/i,km:60000,src:SRC_C},
+ {n:'Velas de ignição',re:/vela/i,km:60000,src:'Fonte técnica: revista O Mecânico (Raio X Civic EX 2021, motor 2.0): Honda recomenda a troca a cada 60.000 km. Manual p. 5-7 do 2.0 sem km legível: conferir no impresso. Consultado em 21/12/2026'},
  {n:'Líquido de arrefecimento',re:/arrefec|radiador/i,km:200000,m:120,src:SRC_M+' (depois, a cada 100 mil km ou 5 anos)'}
 ];
 
@@ -282,7 +282,7 @@ const addM=(iso,m)=>{const d=new Date(iso+'T12:00:00');d.setMonth(d.getMonth()+m
 function maintItems(){
   if(!civicG10())return [];
   const km=kmAtual(),out=[],y=S.vehicle.year,ageM=y?(new Date().getFullYear()-Number(y))*12:0;
-  PLAN.forEach(it=>{
+  PLAN.filter(it=>!it.opt).forEach(it=>{
     const ref='Referência: '+(it.km?`a cada ${nf(it.km)} km`:'')+(it.m?(it.km?' ou ':'a cada ')+it.m+' meses':'')+' · '+it.src;
     const last=S.records.filter(r=>r.type==='servico'&&it.re.test(r.items||'')).sort((a,b)=>b.date.localeCompare(a.date))[0];
     const P=d=>out.push({t:it.n,d,ref,s:'er',tx:'Atrasado',go:'add'});
@@ -533,7 +533,7 @@ function ckModel(){
   if(hasPlan&&oi)cs-=oi.max>12000?15:oi.max>10500?5:0;cs=clamp(cs);if(!hasPlan)cs=null;
   const mk=mi.length?(comReg?'er':'wr'):'ok';
   const careRows=[
-   hasPlan?{l:'Manutenção',v:`${PLAN.length-mi.length} de ${PLAN.length} em dia`,r:mi.length?`${mi.length} ${mi.length>1?'itens':'item'} para resolver`:'Tudo na referência do manual',k:mk,go:'home'}:{l:'Manutenção',v:'Sem plano do fabricante',r:'Ainda não temos o plano de manutenção deste modelo',k:'nt'},
+   hasPlan?{l:'Manutenção',v:`${PLAN.filter(x=>!x.opt).length-mi.length} de ${PLAN.filter(x=>!x.opt).length} em dia`,r:mi.length?`${mi.length} ${mi.length>1?'itens':'item'} para resolver`:'Tudo na referência do manual',k:mk,go:'home'}:{l:'Manutenção',v:'Sem plano do fabricante',r:'Ainda não temos o plano de manutenção deste modelo',k:'nt'},
    {l:'Intervalo entre trocas de óleo',v:oi?`Máx. ${nf(oi.max)} km`:'Sem dados',r:hasPlan?'Manual: a cada 10.000 km ou 12 meses':'Sem referência do fabricante',k:hasPlan&&oi?(oi.max>12000?'er':oi.max>10500?'wr':'ok'):'nt'},
    {l:'Recalls',v:rs.t,r:rs.cmp,k:rs.k,go:'recalls'},
    {l:'Documentos',v:ds.k?(ds.k==='ok'?'Em dia':ds.k==='wr'?'Atenção':'Atrasado'):'Sem datas',r:ds.near?`Próximo: ${DOCS.find(d=>d[0]===ds.near.k)[1]} em ${fdate(v.docs[ds.near.k])}`:'Informe as datas',k:ds.k||'nt',go:'docs'}];
@@ -574,8 +574,8 @@ const ISEV_ITEMS=[
  {id:'bal',c:'pneus',n:'Balanceamento',t:'km',I:{km:10000},re:/balanceamento/i,conf:'Média',src:'Webmotors, Bridgestone (referência de mercado, não é do manual)',d:'Referência de mercado: junto com o alinhamento, ou se houver vibração no volante.'},
  {id:'rod',c:'pneus',n:'Rodízio dos pneus',t:'km',I:{km:10000},re:/rod[íi]zio/i,conf:'Alta',src:'Manual do proprietário Civic 2018, p. 5-7',d:'O manual prevê rodízio a cada 10.000 km. Desgaste parelho mantém o rolamento eficiente.'},
  {id:'rol',c:'pneus',n:'Rolamentos e freios arrastando',F:180,t:'pro',conf:'Baixa',src:'Sem intervalo do fabricante: inspecionar se houver ruído, cheiro ou calor na roda',d:'Ruído de roda, vibração ou roda muito quente após rodar podem indicar rolamento ou freio arrastando. Peça avaliação profissional; não troque peças sem diagnóstico.'},
- {id:'far',c:'motor',n:'Filtro de ar do motor',t:'km',I:{km:20000,d:365},re:/filtro de ar/i,conf:'Alta',src:'Manual do proprietário Civic 2018, p. 5-7',d:'Manual: a cada 20.000 km ou 12 meses. Não há fonte oficial que quantifique o ganho de consumo.'},
- {id:'vela',c:'motor',n:'Velas de ignição',t:'km',I:{km:60000},re:/vela/i,conf:'Média',src:'Manual do proprietário Civic 2018, p. 5-7 (intervalo a confirmar)',d:'Intervalo de 60.000 km ainda a confirmar no quadro do manual; confirme na concessionária. Vela gasta pode causar falha de ignição.'},
+ {id:'far',c:'motor',n:'Filtro de ar do motor (inspeção)',F:180,t:'self',conf:'Média',src:'Manual do Civic 2018, p. 5-7: troca a cada 20.000 km ou 12 meses. Decisão do dono: inspeção e troca por condição',d:'Olhe o filtro a cada revisão: se estiver limpo, pode seguir; se estiver sujo ou entupido, troque. Não há fonte oficial que quantifique o ganho de consumo.'},
+ {id:'vela',c:'motor',n:'Velas de ignição',t:'km',I:{km:60000},re:/vela/i,conf:'Média',src:'Fonte técnica: revista O Mecânico (Raio X Civic EX 2021, motor 2.0): Honda recomenda a troca a cada 60.000 km. Manual p. 5-7 do 2.0 sem km legível: conferir no impresso. Consultado em 21/12/2026',d:'Intervalo de 60.000 km vem de fonte técnica (O Mecânico), não do manual legível; confira na p. 5-7 do manual impresso. Vela gasta pode causar falha de ignição.'},
  {id:'comb',c:'motor',n:'Filtro de combustível',t:'km',I:{km:10000},re:/filtro de combust/i,conf:'Alta',src:'Manual do proprietário Civic 2018, p. 5-7',d:'Manual: a cada 10.000 km.'},
  {id:'vaz',c:'motor',n:'Vazamentos de combustível',F:7,t:'self',conf:'Alta',src:'Boa prática de segurança: cheiro de combustível ou mancha no chão',d:'Verifique cheiro de combustível e manchas onde o carro dorme. Se houver suspeita, procure uma oficina antes de rodar.'},
  {id:'ign',c:'motor',n:'Bobinas, bicos, corpo de borboleta, sonda e sensores',F:365,t:'pro',conf:'Baixa',src:'Sem intervalo do fabricante: inspecionar só com sintoma (falha, luz de injeção, consumo anormal)',d:'Componentes eletrônicos e de injeção não têm troca preventiva. Se o consumo piorar sem causa clara, peça diagnóstico com scanner. Não substitua peças sem diagnóstico.'},
@@ -986,10 +986,10 @@ let cdGrid=10000,mOpen={};
 const MI=[
  {id:'oleo',n:'Óleo e filtro de óleo',s:'Óleo e filtro',pi:0},
  {id:'comb',n:'Filtro de combustível',s:'Filtro de combustível',pi:3},
- {id:'ar',n:'Filtro de ar do motor',s:'Filtro de ar',pi:1},
- {id:'cab',n:'Filtro de cabine',s:'Filtro de cabine',pi:2},
- {id:'cvt',n:'Fluido do câmbio CVT',s:'CVT',pi:5},
- {id:'vela',n:'Velas de ignição (intervalo a confirmar no manual)',s:'Velas',pi:6,soft:1},
+ {id:'ar',n:'Filtro de ar do motor (opcional, por condição)',s:'Filtro de ar',pi:1,soft:1,opt:1},
+ {id:'cab',n:'Filtro de cabine (opcional, por condição)',s:'Filtro de cabine',pi:2,soft:1,opt:1},
+ {id:'cvt',n:'Fluido do câmbio CVT',s:'CVT',pi:5,rec:1},
+ {id:'vela',n:'Velas de ignição (fonte técnica, 60.000 km)',s:'Velas',pi:6,soft:1},
  {id:'arref',n:'Líquido de arrefecimento',s:'Arrefecimento',pi:7}];
 const INSP='Também previsto no manual a cada 10 mil km: rodízio dos pneus e inspeção de freios, suspensão, direção e mangueiras. Esses itens não exigem comprovante aqui.';
 function marcos(){
@@ -997,14 +997,14 @@ function marcos(){
   const km=kmAtual(),G=cdGrid,sv=S.records.filter(r=>r.type==='servico'&&r.km);
   const itv=m=>PLAN[m.pi].km;
   const as={};
-  MI.forEach(m=>{const I=itv(m);as[m.id]={};sv.filter(r=>PLAN[m.pi].re.test(r.items||'')).forEach(r=>{
+  MI.forEach(m=>{const I=m.rec?G:itv(m);as[m.id]={};sv.filter(r=>PLAN[m.pi].re.test(r.items||'')).forEach(r=>{
     const K=Math.floor(r.km/I+0.4999)*I;if(K<I)return;const dev=r.km-K,cur=as[m.id][K];
     const better=!cur||(!!r.doc&&!cur.r.doc)||(!!r.doc===!!cur.r.doc&&Math.abs(dev)<Math.abs(cur.dev));
     if(better)as[m.id][K]={r,dev}})});
   const ks=Object.keys(as.oleo).map(Number);if(!ks.length)return {list:[],c:{ok:0,self:0,part:0,miss:0,due:0}};
   const startK=Math.min(...ks),endK=(Math.floor(km/G)+1)*G,list=[];
   for(let K=startK;K<=endK;K+=G){
-    const its=MI.filter(m=>K%itv(m)===0&&(m.id!=='arref'||K>=200000)).map(m=>{const a=as[m.id][K];return {id:m.id,n:m.n,s:m.s,I:itv(m),r:a?a.r:null,dev:a?a.dev:0,soft:!!m.soft,st:a?(a.r.doc?'ok':'self'):(m.soft?'tbc':'miss')}});
+    const its=MI.filter(m=>(m.rec?!!as[m.id][K]:K%itv(m)===0)&&(m.id!=='arref'||K>=200000)).map(m=>{const a=as[m.id][K];return {id:m.id,n:m.n,s:m.s,I:itv(m),r:a?a.r:null,dev:a?a.dev:0,soft:!!m.soft,opt:!!m.opt,st:a?(a.r.doc?'ok':'self'):(m.soft?'tbc':'miss')}});
     const core=its.filter(x=>!x.soft),nOk=core.filter(x=>x.st==='ok').length,nSelf=core.filter(x=>x.st==='self').length,nMiss=core.filter(x=>x.st==='miss').length,nCore=core.length;
     let st;
     if(K>km)st='fut';
@@ -1029,7 +1029,7 @@ function vDossie(){
      <div class="row" style="gap:22px;margin:10px 0 6px"><div><div style="font-size:11px;color:#5b6166">DATA</div><span class="bn" style="font-size:26px;line-height:1">${fdate(r.date)}</span></div><div><div style="font-size:11px;color:#5b6166">KM ${kc?'COMPROVADO':'ESTIMADO'}</div><span class="bn" style="font-size:26px;line-height:1">${r.km?nf(r.km):'—'}</span></div></div>
      <div style="font-size:14px;color:#1a1c1e">${esc(r.items||'Registro')}</div>
      ${r.parts?`<div style="font-size:12px;color:#5b6166;margin-top:4px">Na nota: ${esc(r.parts)}</div>`:''}
-     <div class="row sp" style="margin-top:8px;font-size:12px;color:#5b6166"><span>${r.nfn?esc(r.nfk||'Doc.')+' nº '+esc(r.nfn):'Sem número'}</span><b style="font-weight:500;color:#1a1c1e">${r.value?money(r.value):''}</b></div></div>`};
+     <div class="row sp" style="margin-top:8px;font-size:12px;color:#5b6166"><span>${r.nfn?esc(r.nfk||'Doc.')+' nº '+esc(r.nfn):'Sem número'}</span><b style="font-weight:500;color:#1a1c1e">${r.value?money(r.value):''}</b></div><button class="lk" data-act="redit:${r.id}" style="min-height:40px;margin-top:6px;text-align:left">Editar este registro</button></div>`};
   const cstamp=c=>{
     const man=c.kind==='manual',L=c.last;
     const col={ok:'#00695C',wr:'#8a5a00',er:man?'#ba1a1a':'#8a5a00',nv:'#6b7075'}[c.st];
@@ -1070,7 +1070,7 @@ function vDossie(){
     const segs=m.its.map(x=>fut?'#d5d8db':x.st==='ok'?'#00695C':x.st==='self'?'#b98200':x.st==='tbc'?'#d5d8db':'#ba1a1a');
     const rows=m.its.map(x=>{
       const dv=x.r&&Math.abs(x.dev)>x.I/4?` · ${x.dev>0?'+':'−'}${nf(Math.abs(x.dev))} km do marco`:'';
-      const rt=fut?'':x.r?`${fdate(x.r.date)} · ${nf(x.r.km)} km${x.r.kmOrigin==='estimado'?' (est.)':''}${dv}<br>${esc(x.r.place||'')}${x.r.nfn?' · '+esc(x.r.nfk||'Doc.')+' '+esc(x.r.nfn):''}`:x.soft?'Sem registro (não conta)':'Sem comprovante';
+      const rt=fut?'':x.r?`${fdate(x.r.date)} · ${nf(x.r.km)} km${x.r.kmOrigin==='estimado'?' (est.)':''}${dv}<br>${esc(x.r.place||'')}${x.r.nfn?' · '+esc(x.r.nfk||'Doc.')+' '+esc(x.r.nfn):''}`:x.soft?(x.opt?'Opcional: troca só se a inspeção indicar':'Sem registro (não conta)'):'Sem comprovante';
       return rrow(x.n,rt,x.st==='miss'&&!fut)}).join('');
     const sub=m.st==='next'?`Faltam ${nf(m.K-kmAtual())} km`:m.st==='fut'?'Revisão futura':`${m.nOk+m.nSelf} de ${m.nCore} itens`;
     return ucard({key:'k'+m.K,st:m.st,title:`<span class="bn" style="font-size:22px">${nf(m.K)} km</span>`,sub,segs,detail:rows+`<p style="font-size:12px;color:#5b6166;margin:8px 0 0">${INSP}</p>${!fut&&m.st!=='ok'?'<button class="lk" data-go="add" style="min-height:0;margin-top:6px">Anexar comprovante</button>':''}`});
@@ -1116,10 +1116,27 @@ function dossText(){
   return L.join('\n');
 }
 const REQ={servico:['items','km'],abastecimento:['liters','km'],km:['km']};
+const CHIPS=[
+ {n:'Óleo do motor',re:/[óo]leo/i,not:/filtro/i,add:'Óleo 0W-20 (4 L)'},
+ {n:'Filtro de óleo',re:/filtro de [óo]leo/i,add:'filtro de óleo'},
+ {n:'Filtro de combustível',re:/combust/i,add:'filtro de combustível'},
+ {n:'Filtro de ar do motor',re:/filtro de ar(?![- ]*cond)/i,add:'filtro de ar'},
+ {n:'Filtro de cabine',re:/ar[- ]*condicionado|cabine|p[óo]len/i,add:'filtro de cabine'},
+ {n:'Fluido de freio',re:/(fluido|l[íi]quido) de freio/i,add:'troca de fluido de freio'},
+ {n:'Fluido do câmbio CVT',re:/c[âa]mbio|cvt/i,add:'Fluido do câmbio CVT (troca)'},
+ {n:'Velas de ignição',re:/vela/i,add:'velas de ignição'},
+ {n:'Arrefecimento',re:/arrefec|radiador/i,add:'líquido de arrefecimento'}];
+const chipSegs=t=>String(t||'').split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean);
+const chipOn=(c,segs)=>segs.some(x=>c.re.test(x)&&!(c.not&&c.not.test(x)));
+function toggleChip(i){
+  const c=CHIPS[i];if(!c)return;let segs=chipSegs(form.items);
+  if(chipOn(c,segs))segs=segs.filter(x=>!(c.re.test(x)&&!(c.not&&c.not.test(x))));else segs.push(c.add);
+  form.items=segs.join(', ');
+}
 function vAdd(){
   const f=form||(form={tab:'servico',date:todayIso(),kmOrigin:'manual',fuel:'Gasolina',full:true,photo:null,stage:'start',auto:{}});
   f.stage=f.stage||'start';f.auto=f.auto||{};
-  const tabs=f.tab==='km'?'':`<div class="seg">${[['servico','Nota de serviço'],['abastecimento','Abastecimento']].map(([k,t])=>`<button class="${f.tab===k?'on':''}" data-tab="${k}">${t}</button>`).join('')}</div>`;
+  const tabs=(f.tab==='km'||f.editId)?'':`<div class="seg">${[['servico','Nota de serviço'],['abastecimento','Abastecimento']].map(([k,t])=>`<button class="${f.tab===k?'on':''}" data-tab="${k}">${t}</button>`).join('')}</div>`;
   const T={servico:['Fotografe a nota de serviço','A foto fica anexada como comprovante. A leitura automática ainda não existe nesta versão: você digita data, valor, local e itens olhando a nota.','Fotografar a nota','nota','da nota'],
     abastecimento:['Fotografe o comprovante','A foto fica anexada como comprovante. Você digita data, valor, litros e posto olhando o comprovante.','Fotografar o comprovante','comprovante','do comprovante'],
     km:['Fotografe o hodômetro','A foto fica anexada e o km vale como comprovado. Digite o número que aparece no painel.','Fotografar o hodômetro','painel','do painel']}[f.tab];
@@ -1145,13 +1162,16 @@ function vAdd(){
     if(f.tab==='servico')fields=`<div class="g2"><div>${L('dt','date','Data')}<input id="dt" type="date" value="${f.date}"></div><div>${L('vl','value','Valor (R$)')}<input id="vl" inputmode="decimal" placeholder="525,00" value="${esc(f.value||'')}"></div></div>
       <div>${L('pl','place','Estabelecimento')}<input id="pl" placeholder="Rei do Óleo Barra Funda" value="${esc(f.place||'')}"></div>
       <div class="g2"><div>${L('cn','cnpj','CNPJ da oficina')}<input id="cn" inputmode="numeric" placeholder="00.000.000/0000-00" value="${esc(f.cnpj||'')}"></div><div>${L('nn','nfn','Nº da nota fiscal')}<input id="nn" inputmode="numeric" value="${esc(f.nfn||'')}"></div></div>
-      <div>${L('it','items','Itens (um por linha ou separados por vírgula)')}<textarea id="it" placeholder="Óleo 0W-20 (4 L), filtro de óleo, filtro de ar"${S_('items')}>${esc(f.items||'')}</textarea></div>${kmf}`;
+      <div>${L('it','items','Itens (um por linha ou separados por vírgula)')}<textarea id="it" placeholder="Óleo 0W-20 (4 L), filtro de óleo, filtro de ar"${S_('items')}>${esc(f.items||'')}</textarea></div>
+      <div class="card" style="padding:12px 14px"><div style="font:500 14px Roboto,sans-serif;color:#1a1c1e">O que esta nota comprova?</div><div class="mu" style="font-size:12px;margin:2px 0 8px">${civicG10()?'Marque cada item da nota que corresponde ao plano do manual do carro. A sua marcação vale como autodeclarada, e o app confere com os marcos.':'Marque cada item da nota. A sua marcação vale como autodeclarada.'}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">${(()=>{const sg=chipSegs(f.items);return CHIPS.map((c,i)=>{const on=chipOn(c,sg);return `<button data-act="ck:${i}" aria-pressed="${on}" style="all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;padding:0 14px;display:inline-flex;align-items:center;border-radius:22px;font:500 13px Roboto,sans-serif;border:2px solid ${on?'#00695C':'#c9cdd1'};background:${on?'#e0f2ef':'#fff'};color:${on?'#00695C':'#1a1c1e'}">${on?'✓ ':''}${c.n}</button>`}).join('')})()}</div>
+      <div class="mu" style="font-size:12px;margin-top:8px">Outros itens da nota (pneus, alinhamento, bateria): digite no campo acima.</div></div>${kmf}`;
     else if(f.tab==='abastecimento')fields=`<div class="g2"><div>${L('dt','date','Data')}<input id="dt" type="date" value="${f.date}"></div><div>${L('vl','value','Valor pago (R$)')}<input id="vl" inputmode="decimal" value="${esc(f.value||'')}"></div></div>
       <div class="g2"><div>${L('li','liters','Litros')}<input id="li" inputmode="decimal" placeholder="38,2" value="${esc(f.liters||'')}"${S_('liters')}></div><div>${L('fu','fuel','Combustível')}<select id="fu"><option ${f.fuel==='Gasolina'?'selected':''}>Gasolina</option><option ${f.fuel==='Etanol'?'selected':''}>Etanol</option></select></div></div>
       <label class="card row"><input id="fl" type="checkbox" ${f.full?'checked':''}><span><b style="font-weight:500">Tanque cheio</b><div class="mu">Necessário para calcular o km/l</div></span></label>
       <div>${L('pl','place','Posto')}<input id="pl" value="${esc(f.place||'')}"></div>${kmf}`;
     else fields=`<div class="g2"><div><label class="l" for="dt">Data</label><input id="dt" type="date" value="${f.date}"></div><div></div></div>${kmf}`;
-    body=`${head}${fields}<button class="btn" data-act="saverec">Salvar registro</button><button class="btn o" data-act="restart">Refazer a leitura</button>`;
+    body=`${head}${fields}<button class="btn" data-act="saverec">${f.editId?'Salvar alterações':'Salvar registro'}</button>${f.editId?'':'<button class="btn o" data-act="restart">Refazer a leitura</button>'}`;
   }
   return hero(f.tab==='km'?'Atualizar km':'Registrar',f.tab==='km'?'Informe o km atual do painel':'Foto da nota ou do comprovante primeiro')+`<div class="pg">${tabs}${body}<button class="btn o" data-go="home">Cancelar</button></div>`;
 }
@@ -1266,7 +1286,7 @@ const ALCATS=[['manut','Manutenção por km e prazo'],['marco','Marcos do manual
 function alCfg(){const v=S.vehicle;const d={push:true,email:true,mail:(S.user&&S.user.email)||'',km:1000,days:45,cats:{manut:1,marco:1,docs:1,gar:1,rec:1},sent:{},log:[]};v.alerts=Object.assign(d,v.alerts||{});v.alerts.cats=Object.assign({manut:1,marco:1,docs:1,gar:1,rec:1},v.alerts.cats||{});return v.alerts}
 function alertList(){
   const v=S.vehicle,A=alCfg(),km=kmAtual(),out=[],C=A.cats;
-  if(C.manut&&civicG10())PLAN.forEach(it=>{
+  if(C.manut&&civicG10())PLAN.filter(it=>!it.opt).forEach(it=>{
     const last=S.records.filter(r=>r.type==='servico'&&it.re.test(r.items||'')).sort((a,b)=>b.date.localeCompare(a.date))[0];if(!last)return;
     const nk=it.km&&last.km?last.km+it.km:null,kl=nk!==null?nk-km:null,nd=it.m?addM(last.date,it.m):null,dl=nd?daysLeft(nd):null;
     const hk=kl!==null&&kl<=A.km,hd=dl!==null&&dl<=A.days;if(!hk&&!hd)return;
@@ -1525,6 +1545,7 @@ document.addEventListener('click',e=>{
   if(el.dataset.del){if(confirmDel(el.dataset.del))return;return}
   if('selall' in el.dataset){const l=sorted().filter(r=>r.type!=='abastecimento'&&r.type!=='km');const all=l.every(r=>sel[r.id]);l.forEach(r=>sel[r.id]=!all);render();return}
   const a=el.dataset.act;
+  if(a&&a.indexOf('ck:')===0){readForm();toggleChip(+a.slice(3));render();return}
   if(a==='manual'){form.stage='manual';render();return}
   if(a==='restart'){form={tab:form.tab,date:todayIso(),kmOrigin:'manual',fuel:'Gasolina',full:true,photo:null,stage:'start',auto:{}};render();return}
   if(a&&(a.startsWith('alt:')||a.startsWith('alk:')||a.startsWith('ald:')||a.startsWith('alc:')||a==='altest')){const A=alCfg(),m=document.getElementById('al_mail');if(m)A.mail=m.value.trim();
@@ -1592,6 +1613,7 @@ document.addEventListener('click',e=>{
   if(a==='addrc'){const t=document.getElementById('rt').value.trim();if(!t){toast('Descreva a campanha.');return}(S.vehicle.recalls=S.vehicle.recalls||[]).push({id:uid(),title:t,status:document.getElementById('rs').value});save();toast('Campanha adicionada.');render();return}
   if(a==='rcchecked'){S.vehicle.recallChecked=todayIso();save();toast('Registrado.');render();return}
   if(a==='restore'){S=fresh();save();view='garage';toast('Exemplo restaurado.');render();return}
+  if(a&&a.indexOf('redit:')===0){const r=S.records.find(x=>x.id===a.slice(6));if(!r)return;form={tab:r.type==='km'?'km':r.type,editId:r.id,date:r.date,value:r.value?String(r.value).replace('.',','):'',place:r.place||'',cnpj:r.cnpj||'',nfn:r.nfn||'',items:r.type==='km'?'':(r.items||''),km:r.km?String(r.km):'',kmOrigin:r.kmOrigin||'manual',liters:r.liters?String(r.liters).replace('.',','):'',fuel:r.fuel||'Gasolina',full:r.full!==false,photo:r.photo||null,stage:'manual',auto:{}};view='add';render();window.scrollTo(0,0);return}
   if(a==='saverec'){readForm();saveRec();return}
   if(a==='copydoss'){const t=dossText();let ok=false;try{navigator.clipboard.writeText(t).then(()=>toast('Resumo copiado.'),()=>fallbackCopy(t));ok=true}catch(x){}if(!ok)fallbackCopy(t);return}
 });
@@ -1617,6 +1639,7 @@ function saveRec(){
   if(f.tab==='abastecimento'&&(!num(f.liters)||!km)){toast('Informe litros e km para calcular o consumo.');return}
   if(f.tab==='km'&&!km){toast('Informe o km.');return}
   if(km&&km<kmAtual()&&f.tab==='km'){toast(`O km informado é menor que o último registrado (${nf(kmAtual())}).`);return}
+  if(f.editId){const o=S.records.find(x=>x.id===f.editId);if(o){Object.assign(o,{date:f.date,place:f.place,value:num(f.value),items:f.tab==='km'?'Atualização de km':f.items,cnpj:f.cnpj||'',nfn:f.nfn||'',km:km||0,kmOrigin:f.kmOrigin,liters:num(f.liters),fuel:f.fuel,full:f.full});if(f.photo)o.photo=f.photo;if(!o.doc&&(f.photo||f.nfn||f.cnpj)){o.doc='nota';o.nfk=f.nfn?'Nota':o.nfk||''}if(o.nfn&&!o.nfk)o.nfk='Nota';save();form=null;view=o.type==='servico'?'dossie':'hist';toast('Registro atualizado.');render();window.scrollTo(0,0);return}}
   const r={id:uid(),type:f.tab==='km'?'km':f.tab,date:f.date,place:f.place,value:num(f.value),items:f.items,cnpj:f.cnpj||'',nfn:f.nfn||'',doc:(f.photo||f.nfn||f.cnpj)?'nota':'',nfk:f.nfn?'Nota':'',km:km||0,kmOrigin:f.kmOrigin,liters:num(f.liters),fuel:f.fuel,full:f.full,photo:f.photo};
   if(f.tab==='km')r.items='Atualização de km';
   S.records.push(r);
