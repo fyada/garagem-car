@@ -1,0 +1,25 @@
+GARAGEM CAR - VERSAO DE TESTE (app instalavel)
+
+O QUE E
+Pagina web instalavel (PWA). Funciona sem internet depois da primeira abertura.
+Nao contem nenhum dado pessoal: os seus dados entram por um arquivo de backup.
+
+COMO COLOCAR NO AR (qualquer hospedagem de arquivos estaticos com HTTPS)
+1. Descompacte esta pasta.
+2. Envie a pasta inteira para uma hospedagem estatica (Netlify, Cloudflare Pages ou GitHub Pages).
+3. Abra o endereco gerado no Chrome do Android.
+4. Menu do Chrome > "Instalar app" (ou "Adicionar a tela inicial").
+
+PRIMEIRO USO
+1. Entre com seu e-mail (a senha nao e guardada nem verificada).
+2. Na Minha garagem, toque em "Restaurar backup" e escolha o arquivo garagem-car-dados-civic.json.
+3. Abra o Perfil e use "Fazer backup dos meus dados" toda semana.
+
+LIMITES DESTA VERSAO
+- Os dados ficam so neste aparelho. Limpar os dados do navegador ou desinstalar apaga tudo: faca backup.
+- Nao le notas por IA: a foto fica anexada e voce digita os dados.
+- Avisos aparecem quando o app esta aberto. Nao ha notificacao com o app fechado nem e-mail.
+- Plano de manutencao e referencias valem para o Honda Civic G10 (manual 2018). Outros carros usariam o plano errado.
+- Referencias de preco e faixas de consumo sao exemplos, com fonte e data na propria tela.
+
+PARA ATUALIZAR: envie os arquivos novos para a mesma hospedagem. O app atualiza na proxima abertura com internet.
