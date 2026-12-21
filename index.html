@@ -1464,6 +1464,7 @@ function vProfile(){
    <div class="card" style="border-radius:22px"><b style="font-weight:500;font-size:16px">Diário do teste</b><p class="mu" style="font-size:12px;margin:2px 0 6px">Anote o que achou confuso, o que faltou e o que foi útil. Entra no backup.</p>
     <textarea id="pf_diary" rows="3" placeholder="Ex.: não achei onde editar o km" style="width:100%;border:1.5px solid #8b9196;border-radius:12px;padding:10px 12px;font:400 15px Roboto,sans-serif;box-sizing:border-box;background:#fff"></textarea>
     <button class="btn" data-act="pf:diary" style="width:100%;margin-top:8px">Salvar anotação</button>
+    <button class="btn o" data-act="pf:diaryout" style="width:100%;margin-top:8px">Enviar anotações${(u.diary||[]).length?' ('+u.diary.length+')':''}</button>
     ${(u.diary||[]).slice(0,5).map(d=>`<div style="font-size:12px;padding:8px 0;border-top:1px solid #e3e6e8"><span class="mu">${fdate(d.date)}</span><div style="font-size:13px">${esc(d.text)}</div></div>`).join('')}</div>
    <div class="row sp" style="padding:4px 2px"><button class="lk" data-act="logout">Sair deste aparelho</button><span class="mu" style="font-size:11px">Garagem Car · versão de teste</span></div></div>`;
 }
@@ -1565,6 +1566,10 @@ document.addEventListener('click',e=>{
     if(a==='pf:out'){toast('Simulado: outros aparelhos desconectados.');return}
     if(a==='pf:export'){u.lastBackup=todayIso();save();const d={app:'Garagem Car',formato:1,exportadoEm:todayIso(),perfil:S.user,garagem:S.garage},txt=JSON.stringify(d);
       try{const b=new Blob([txt],{type:'application/json'}),url=URL.createObjectURL(b),l=document.createElement('a');l.href=url;l.download='garagem-car-backup-'+todayIso()+'.json';document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);toast('Backup gerado. Guarde o arquivo em local seguro.')}catch(e){toast('Não consegui gerar o backup.')}return}
+    if(a==='pf:diaryout'){const D=u.diary||[];if(!D.length){toast('Ainda não há anotações para enviar.');return}
+      const txt='Garagem Car, anotações do teste\nGeradas em '+fdate(todayIso())+'\n\n'+D.slice().reverse().map(d=>fdate(d.date)+': '+d.text).join('\n\n')+'\n',name='garagem-car-anotacoes-'+todayIso()+'.txt';
+      (async()=>{try{const f=new File([txt],name,{type:'text/plain'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Anotações do Garagem Car'});toast('Anotações compartilhadas.');return}}catch(e){if(e&&e.name==='AbortError')return}
+        try{const b=new Blob([txt],{type:'text/plain'}),url=URL.createObjectURL(b),l=document.createElement('a');l.href=url;l.download=name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);toast('Arquivo de anotações gerado.')}catch(e){toast('Não consegui gerar o arquivo.')}})();return}
     if(a==='pf:diary'){const t=(g('pf_diary')||'').trim();if(!t){toast('Escreva a anotação.');return}(u.diary=u.diary||[]).unshift({date:todayIso(),text:t});save();toast('Anotação salva.');render();return}
     if(a==='pf:del'){if(!pfDel){pfDel=true;render();setTimeout(()=>{if(pfDel){pfDel=false;render()}},4000);return}
       pfDel=false;try{localStorage.removeItem(KEY)}catch(e){}S=fresh();S.user={name:''};leave();boot='login';toast('Conta e dados apagados deste aparelho.');render();return}}
