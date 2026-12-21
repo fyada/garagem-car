@@ -393,9 +393,15 @@ function vHome(){
   <button data-go="alerts" style="all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border-radius:20px;cursor:pointer;color:#fff;background:linear-gradient(135deg,#0B0D0E,#1d2124);border-bottom:4px solid var(--tq)"><span style="flex:none;width:40px;height:40px;border-radius:12px;background:var(--tq);display:grid;place-items:center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#0B0D0E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z"/><path d="M10 21h4"/></svg></span><span style="flex:1"><b style="display:block;font:500 16px Roboto,sans-serif">Alertas e lembretes</b><span style="font-size:12px;color:#aab3b9">${(()=>{const n=alertList().length;return n?`${n} aviso${n>1?'s':''} agora`:'Km, marcos, prazos e documentos'})()}</span></span><span style="color:var(--tq);font-size:20px">→</span></button>
   <p class="mu" style="font-size:12px;margin:0">Só mostramos referência quando ela vem de fonte oficial para o seu modelo. Sem fonte, o app mostra apenas o que você registrou.</p></div>`;
 }
+function getMkt(){
+  const L=(S.vehicle.ads||[]).filter(x=>+x.price>0),a=L.map(x=>+x.price).sort((x,y)=>x-y);
+  if(a.length<3)return null;
+  const q=p=>{const i=(a.length-1)*p,l=Math.floor(i),h=Math.ceil(i);return a[l]+(a[h]-a[l])*(i-l)};
+  return {n:a.length,min:a[0],max:a[a.length-1],p25:Math.round(q(.25)),med:Math.round(q(.5)),p75:Math.round(q(.75)),date:L.map(x=>x.date).sort().pop(),src:'anúncios que você registrou',filtro:'preços pedidos, informados por você'};
+}
 function mktRuler(sug,fp){
-  const m=S.vehicle.mkt,DK='border-radius:22px;color:#fff;background:radial-gradient(110% 120% at 0% 0%,rgba(0,210,190,.16) 0%,rgba(0,210,190,0) 55%),linear-gradient(145deg,#1d2124,#0B0D0E);padding:16px;box-shadow:0 8px 22px rgba(0,0,0,.22)';
-  if(!m)return `<div style="${DK}"><h2 style="font-size:17px;margin-bottom:4px">Onde seu carro se posiciona</h2><div style="color:#9aa3a8">Ainda não temos anúncios parecidos com este carro para comparar.</div></div>`;
+  const m=getMkt(),DK='border-radius:22px;color:#fff;background:radial-gradient(110% 120% at 0% 0%,rgba(0,210,190,.16) 0%,rgba(0,210,190,0) 55%),linear-gradient(145deg,#1d2124,#0B0D0E);padding:16px;box-shadow:0 8px 22px rgba(0,0,0,.22)';
+  if(!m)return `<div style="${DK}"><h2 style="font-size:17px;margin-bottom:4px">Onde seu carro se posiciona</h2><div style="color:#9aa3a8">Registre ao menos 3 anúncios parecidos com o seu carro para ver a faixa de mercado.</div></div>`;
   const lo=Math.min(m.min,fp,sug)-1500,hi=Math.max(m.max,fp,sug)+1500,P=v=>((v-lo)/(hi-lo)*100).toFixed(2)+'%';
   const inside=sug>=m.p25&&sug<=m.p75,below=sug<m.p25,
     chip=inside?['#00D2BE','Na faixa mais comum']:below?['#f2b84b','Abaixo da faixa comum']:['#f2b84b','Acima da faixa comum'];
@@ -416,7 +422,7 @@ function mktRuler(sug,fp){
     <div style="position:absolute;left:0;top:90px;font-size:11px;color:#9aa3a8;transform:translateX(-8px)">${R(m.min)}</div>
     <div style="position:absolute;right:0;top:90px;font-size:11px;color:#9aa3a8;transform:translateX(8px)">${R(m.max)}</div></div>
   <div class="row" style="gap:8px;margin-top:8px">${stat('FIPE',R(fp),'referência','#fff')}${stat('MEDIANA',R(m.med),m.n+' anúncios','#fff')}${stat('FAIXA COMUM',nf(m.p25/1000,1)+' a '+nf(m.p75/1000,1)+' mil','R$, mais frequente','#00D2BE')}</div>
-  <p style="font-size:11px;color:#9aa3a8;margin:10px 0 0;line-height:1.4">Base: ${m.n} anúncios (${esc(m.filtro)}), coletados em ${fdate(m.date)} em ${esc(m.src)}. São preços pedidos, não de venda, e costumam ficar acima da FIPE. Amostra manual do protótipo.</p></div>`;
+  <p style="font-size:11px;color:#9aa3a8;margin:10px 0 0;line-height:1.4">Base: ${m.n} ${esc(m.src)}, o mais recente de ${fdate(m.date)}. São preços pedidos, não de venda, e costumam ficar acima da FIPE. A amostra é sua: confira se os anúncios são do mesmo modelo, versão, ano e faixa de km.</p></div>`;
 }
 function vFipe(){
   const v=S.vehicle,fp=Number((v.fipe||{}).value)||0,mes=v.fipe&&v.fipe.month?new Date(v.fipe.month+'-15T12:00:00').toLocaleDateString('pt-BR',{month:'long',year:'numeric'}):'';
@@ -426,6 +432,12 @@ function vFipe(){
    <div class="big" style="font-size:60px;color:var(--tq);margin-top:4px;white-space:nowrap">${fp?money(fp).replace(',00',''):'R$ 0'}</div>
    <div style="font-size:13px;color:#c8c8ce;margin-top:8px">${mes?'Mês da tabela: '+mes:'Sem valor informado'}</div></div>
   ${fp?mktRuler(fp,fp):''}
+  <div class="card" style="padding:14px"><div style="font:500 16px Roboto,sans-serif">Anúncios que você viu</div>
+   <p class="mu" style="font-size:12px;margin:4px 0 10px">Cadastre anúncios de carros parecidos com o seu (mesmo modelo, versão, ano e km próximo). Com 3 ou mais, o app mostra a faixa de preços. Vale só o que você registrar.</p>
+   ${(S.vehicle.ads||[]).slice().sort((x,y)=>y.date.localeCompare(x.date)).map(x=>`<div class="row sp" style="gap:8px;padding:8px 0;border-top:1px solid #e3e5e7"><div style="min-width:0"><b style="font-weight:500">${money(x.price).replace(',00','')}</b><div class="mu" style="font-size:12px">${x.km?nf(x.km)+' km · ':''}${fdate(x.date)}${x.src?' · '+esc(x.src):''}</div></div><button class="lk" data-act="delad:${x.id}" style="min-height:44px">Apagar</button></div>`).join('')}
+   <div class="g2" style="margin-top:8px"><div><label class="l" for="ad_p">Preço pedido (R$)</label><input id="ad_p" inputmode="numeric" placeholder="0"></div><div><label class="l" for="ad_k">Km do anúncio</label><input id="ad_k" inputmode="numeric" placeholder="0"></div></div>
+   <div class="g2"><div><label class="l" for="ad_d">Data</label><input id="ad_d" type="date" value="${todayIso()}"></div><div><label class="l" for="ad_s">Site ou loja (opcional)</label><input id="ad_s" placeholder=""></div></div>
+   <button class="btn" data-act="addad" style="margin-top:8px">Adicionar anúncio</button></div>
   <p class="mu" style="margin:0">O valor é o que você informou, e pode ser alterado para simular. O app não calcula valor sugerido nem faz ajuste por km ou histórico, porque não há fonte oficial para esses percentuais. Anúncios são preço pedido, não preço de venda. Não é avaliação.</p>
   <button class="btn o" data-go="docs">Editar valor FIPE e documentos</button></div>`;
 }
@@ -455,10 +467,10 @@ function vDocs(){
       <div style="line-height:1;margin-top:4px"><span class="bn" style="font-size:34px;color:${k==='er'?'#ba1a1a':k==='wr'?'#8a5a00':'#1a1c1e'}">${num}</span></div>
       <div class="mu" style="font-size:11px;margin-top:1px">${unit}</div>
       <div style="height:4px;border-radius:2px;background:#e4e5e7;margin:8px 0 5px"><div style="height:4px;border-radius:2px;width:${pct}%;background:${col}"></div></div>
-      <div class="mu" style="font-size:11px">${val?fdate(val):'Toque para definir'}</div>${x[0]==='ipva'?`<div style="font:500 11px Roboto,sans-serif;color:#00695C;margin-top:3px">${ipvaEst?'IPVA 2027 ≈ '+money(ipvaEst):'Informe o venal'}</div>`:''}</div></button>`};
+      <div class="mu" style="font-size:11px">${val?fdate(val):'Toque para definir'}</div>${x[0]==='ipva'?`<div id="ipvaCard" style="font:500 11px Roboto,sans-serif;color:#00695C;margin-top:3px">${ipvaEst?'IPVA 2027 ≈ '+money(ipvaEst):'Informe o venal'}</div>`:''}</div></button>`};
   const edSel=DOCS.find(x=>x[0]===docSel);
   const editor=`<div class="card" style="border-radius:18px;${edSel?'':'display:none'}"><div class="mu" style="font-size:12px;margin-bottom:4px">${edSel?SUB[edSel[0]]:''}</div>${DOCS.map(x=>`<div style="${docSel===x[0]?'':'display:none'}"><label class="l" for="d_${x[0]}">${x[1]}: próximo vencimento</label><input id="d_${x[0]}" type="date" value="${esc(docDraft[x[0]]!==undefined?docDraft[x[0]]:(d[x[0]]||''))}"></div>`).join('')}</div>`;
-  const venField=`<label class="l" for="vv">Valor venal (Sivei, Sefaz-SP)</label><input id="vv" inputmode="numeric" placeholder="0" oninput="var n=parseInt(this.value.replace(/\\D/g,''))||0;var o=document.getElementById('ipvaEst');if(o)o.textContent=n?'R$ '+(Math.round(n*4)/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'—'" value="${esc(docDraft.vv!==undefined?docDraft.vv:(venVal||''))}">`;
+  const venField=`<label class="l" for="vv">Valor venal (Sivei, Sefaz-SP)</label><input id="vv" inputmode="numeric" placeholder="0" oninput="var n=parseInt(this.value.replace(/\\D/g,''))||0;var o=document.getElementById('ipvaEst');var t=n?(Math.round(n*4)/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'';if(o)o.textContent=t?'R$ '+t:'—';var c=document.getElementById('ipvaCard');if(c)c.textContent=t?'IPVA 2027 ≈ R$ '+t:'Informe o venal'" value="${esc(docDraft.vv!==undefined?docDraft.vv:(venVal||''))}">`;
   const ipvaBox=docSel==='ipva'?`<div class="card" style="border-radius:18px"><div class="row" style="gap:10px;align-items:center;margin-bottom:8px"><b style="font-weight:500;font-size:16px">IPVA projetado</b><span class="ch c-wr">Estimativa</span></div>${venField}
    <div class="row sp" style="align-items:baseline;margin-top:10px"><span class="mu">Valor venal × 4%</span><span id="ipvaEst" class="bn" style="font-size:32px;color:#00695C">${ipvaEst?money(ipvaEst):'—'}</span></div>
    <p class="mu" style="font-size:11px;margin:8px 0 0;line-height:1.4">Valor venal: consulte pela placa no Sivei (www3.fazenda.sp.gov.br/SIVEI), login gov.br. A tabela do IPVA 2027 foi publicada no Diário Oficial em 18/12/2026, a partir de pesquisa da FIPE com preços de setembro de 2026. Alíquota de 4% para automóveis: Lei estadual 13.296/2008. O valor do carnê pode diferir. Consultado em 19/12/2026 (valor venal 2027 do Civic: R$ 95.882,00, informado pelo usuário).</p></div>`:'';
@@ -470,7 +482,7 @@ function vDocs(){
   <button class="btn o" data-act="platedocs">Calcular IPVA e licenciamento pelo final da placa</button>
   <div class="card" style="border-radius:20px"><div class="row" style="gap:10px;align-items:center;margin-bottom:8px"><span style="width:34px;height:34px;border-radius:11px;background:var(--tq);display:grid;place-items:center"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#0B0D0E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ico.icoin}</svg></span><div><b style="font-weight:500;font-size:17px">Tabela FIPE</b><div class="mu" style="font-size:12px">Referência de valor do seu carro</div></div></div>
    <div class="g2"><div><label class="l" for="fv">Valor FIPE (R$)</label><input id="fv" inputmode="numeric" placeholder="0" value="${esc(f.value||'')}"></div><div><label class="l" style="display:block">Mês da tabela</label><div class="mu" style="min-height:48px;display:flex;align-items:center;font-size:16px">${f.value&&f.month?new Date(f.month+'-15T12:00:00').toLocaleDateString('pt-BR',{month:'long',year:'numeric'}):'—'}</div></div></div>
-   <p class="mu" style="font-size:12px;margin:8px 0 0">O mês é só informativo e fica registrado quando você salva o valor. Você pode digitar outro valor para simular. No app, o valor virá da tabela FIPE pelo modelo e ano.</p></div>
+   <p class="mu" style="font-size:12px;margin:8px 0 0">O mês é só informativo e fica registrado quando você salva o valor. Você pode digitar outro valor para simular. No app, o valor virá da tabela FIPE pelo modelo e ano. O valor FIPE não altera o IPVA: ele é calculado pelo valor venal (toque no cartão do IPVA para simular).</p></div>
   <p class="mu" style="margin:0;font-size:12px">IPVA e licenciamento seguem o calendário de São Paulo pelo final da placa. O seguro depende da sua apólice. Licenciamento 2027: data prevista pelo calendário atual, ainda sem confirmação do Detran.</p>
   <button class="btn" data-act="savedocs">Salvar</button></div>`;
 }
@@ -525,7 +537,7 @@ let ckOpen=null,cdTab='marcos';
 function ckModel(){
   const v=S.vehicle,mi=maintItems(),rs=recallState(),ds=docState(),oi=oilInterval(),ky=kmPerYear(),cp=costPerKm(),c=consumo(),cur=c.length?c[c.length-1].kml:null;
   const rec=S.records.filter(r=>r.type!=='cuidado'&&r.km),pct=rec.length>=3?Math.round(rec.filter(kmComprovado).length/rec.length*100):null;
-  const fp=Number(((v.fipe||{}).value)||0),m=v.mkt;
+  const fp=Number(((v.fipe||{}).value)||0),m=getMkt();
   const semReg=mi.filter(x=>/Sem registro/.test(x.d)).length,comReg=mi.length-semReg;
   const docsAt=ds.dl.filter(x=>x.d<0).length;
   // Cuidado
@@ -1061,7 +1073,7 @@ function vDossie(){
      <button data-mk="${o.key}" aria-expanded="${open}" style="all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer">
       <div style="display:flex;gap:6px;align-items:flex-start;justify-content:space-between">
        <div style="flex:1;min-width:0;padding-top:2px"><div style="font:500 15px/1.15 Roboto,sans-serif;color:#1a1c1e;${String(o.title).includes('class="bn"')?'white-space:nowrap':'font-size:14px;overflow-wrap:break-word'}">${o.title}</div><div style="font-size:11px;line-height:1.3;color:#5b6166;margin-top:3px">${o.sub}</div></div>
-       <span class="stp" style="--c:${col};--bs:${solid?'solid':'dashed'};width:68px;height:68px;margin:-4px -6px 0 0"><i>${SG[o.st]}</i><b>${STX[o.st]}</b></span></div>
+       ${o.st==='next'||o.st==='fut'?'':`<span class="stp" style="--c:${col};--bs:${solid?'solid':'dashed'};width:68px;height:68px;margin:-4px -6px 0 0"><i>${SG[o.st]}</i><b>${STX[o.st]}</b></span>`}</div>
       <div style="display:flex;align-items:center;gap:8px;margin-top:9px"><div style="flex:1">${bar}</div><span style="color:#8b9196;font-size:13px;line-height:1">${open?'⌃':'⌄'}</span></div></button>
      ${open?`<div style="margin-top:10px">${o.detail}</div>`:''}</div></div>`};
   const rrow=(n,r,bad)=>`<div class="row sp" style="gap:8px;padding:6px 0;border-top:1px solid #eee;align-items:flex-start"><span style="font-size:13px;color:#1a1c1e">${n}</span><span style="font-size:12px;color:${bad?'#ba1a1a':'#5b6166'};text-align:right">${r}</span></div>`;
@@ -1072,7 +1084,8 @@ function vDossie(){
       const dv=x.r&&Math.abs(x.dev)>x.I/4?` · ${x.dev>0?'+':'−'}${nf(Math.abs(x.dev))} km do marco`:'';
       const rt=fut?'':x.r?`${fdate(x.r.date)} · ${nf(x.r.km)} km${x.r.kmOrigin==='estimado'?' (est.)':''}${dv}<br>${esc(x.r.place||'')}${x.r.nfn?' · '+esc(x.r.nfk||'Doc.')+' '+esc(x.r.nfn):''}`:x.soft?(x.opt?'Opcional: troca só se a inspeção indicar':'Sem registro (não conta)'):'Sem comprovante';
       return rrow(x.n,rt,x.st==='miss'&&!fut)}).join('');
-    const sub=m.st==='next'?`Faltam ${nf(m.K-kmAtual())} km`:m.st==='fut'?'Revisão futura':`${m.nOk+m.nSelf} de ${m.nCore} itens`;
+    const pls=[...new Set(m.its.filter(x=>x.r&&x.r.place&&!/n[ãa]o informada/i.test(x.r.place)).map(x=>x.r.place))],forn=(pls.length?`<br><b style="font-weight:500;color:#1a1c1e">${esc(pls[0])}</b>${pls.length>1?' +'+(pls.length-1):''}`:'')+(m.ev?`<br>${fdate(m.ev.date)}`:'');
+    const sub=m.st==='next'?`Faltam ${nf(m.K-kmAtual())} km`:m.st==='fut'?'Revisão futura':`${m.nOk+m.nSelf} de ${m.nCore} itens${forn}`;
     return ucard({key:'k'+m.K,st:m.st,title:`<span class="bn" style="font-size:22px">${nf(m.K)} km</span>`,sub,segs,detail:rows+`<p style="font-size:12px;color:#5b6166;margin:8px 0 0">${INSP}</p>${!fut&&m.st!=='ok'?'<button class="lk" data-go="add" style="min-height:0;margin-top:6px">Anexar comprovante</button>':''}`});
   };
   const ccard=c=>{
@@ -1349,7 +1362,7 @@ function vReport(){
   const lp=last(/pneus:/i);if(lp)hl.push(`4 pneus novos (${(lp.items.match(/Milever[^()]*|[A-Z][a-z]+ [A-Z]{1,3}\d+ \d{3}\/\d{2}R\d{2}/)||['marca a informar'])[0].trim()}) comprados em ${fdate(lp.date)}.`);
   const la=last(/alinhamento/i);if(la)hl.push(`Alinhamento e balanceamento em ${fdate(la.date)} (antes dos pneus novos).`);
   const fv=v.fipe&&v.fipe.value?Number(v.fipe.value):null,ff=null,sug=null;
-  const mk=v.mkt,c=consumo().filter(x=>x.fuel==='Gasolina'),avg=c.length?c.reduce((s,x)=>s+x.kml,0)/c.length:null;
+  const mk=getMkt(),c=consumo().filter(x=>x.fuel==='Gasolina'),avg=c.length?c.reduce((s,x)=>s+x.kml,0)/c.length:null;
   const M=ckModel(),T=M.total!==null?TIERS[tierOf(M.total)]:null,rs=recallState();
   const att=[];I.items.filter(i=>i.t==='km'&&(i.k==='er'||i.k==='wr')&&i.conf!=='Baixa').forEach(i=>att.push(`${i.n}: ${i.one} (${i.conf==='Alta'?'plano do manual':'referência de mercado'}).`));
   I.items.filter(i=>i.k==='nt'&&['vela'].includes(i.id)).forEach(i=>att.push('Velas de ignição sem registro de troca na caderneta.'));
@@ -1412,7 +1425,7 @@ function vReport(){
   <div class="rb">${ofi?'':`<h3 style="margin-top:4px">Três indicadores independentes</h3><div class="ind">${[['A',anu?'Cuidado':'Histórico e cuidado',iA,`Regularidade das revisões do manual: ${past.filter(x=>x.st==='ok').length} comprovadas, ${past.filter(x=>x.st==='self'||x.st==='part').length} parciais ou autodeclaradas.`],['B',anu?'Evidências':'Confiabilidade das evidências',iB,`${withDoc} de ${sv.length} serviços com documento; ${Math.round(pKm)}% dos km com foto ou nota.`],['C',anu?'Condição':'Condição atual',null,'Sem inspeção técnica independente. Não avaliada.']].map(x=>{const L=lvl(x[2]);return `<div><span class="il">${x[0]} · ${x[1]}</span><div class="gg"><svg viewBox="0 0 80 80" width="70" height="70"><circle cx="40" cy="40" r="33" fill="none" stroke="#e6e9eb" stroke-width="7" ${x[2]===null?'stroke-dasharray="3 5"':''}/>${x[2]===null?'':`<circle cx="40" cy="40" r="33" fill="none" stroke="${L[0]}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(x[2]/100*207.3).toFixed(1)} 300" transform="rotate(-90 40 40)"/>`}</svg><b class="bn" style="color:${L[0]}">${x[2]===null?'—':x[2]}</b></div><em style="color:${L[0]}">${L[1]}</em><p>${x[3]}</p></div>`}).join('')}</div><div class="lgd ia" style="font-size:9.5px;color:#5b6166;margin-top:5px">Os três não se misturam: bom histórico não garante boa condição hoje. Cálculo do app (hipótese em calibração, ver metodologia). Não é laudo.</div>
   `}
   ${anu?'':`<h3>Ficha do veículo</h3><div class="fc">${fc.map(x=>`<div><span>${x[0]}</span><b>${esc(x[1])}</b></div>`).join('')}</div>`}
-  <h3>Marcos do manual, a cada 10 mil km</h3><div class="mkg">${pastA.map((x,n)=>{const s=SLb[x.st]||SLb.miss;return `<div class="mk ${x.st}" style="--rot:${n%2?'3':'-3'}deg"><div class="ring"><b class="bn">${x.K/1000}</b><span>mil km</span></div><em>${s[0]}</em><small>${x.ev?fdate(x.ev.date):'—'}</small></div>`}).join('')}</div>
+  <h3>Marcos do manual, a cada 10 mil km</h3><div class="mkg">${pastA.map((x,n)=>{const s=SLb[x.st]||SLb.miss;return `<div class="mk ${x.st}" style="--rot:${n%2?'3':'-3'}deg"><div class="ring"><b class="bn">${x.K/1000}</b><span>mil km</span></div><em>${s[0]}</em><small>${x.ev?fdate(x.ev.date):'—'}</small>${x.ev&&x.ev.place&&!/n[ãa]o informada/i.test(x.ev.place)?`<small style="display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.ev.place)}</small>`:''}</div>`}).join('')}</div>
   <div class="lgd" style="font-size:9.5px;color:#5b6166;margin-top:6px">Carimbo cheio: revisão feita e comprovada por nota ou comprovante. Amarelo: autodeclarada ou parcial. Tracejado: sem registro. Intervalos conforme o manual do proprietário.${nxt?` Próxima revisão: ${nf(nxt.K)} km.`:''}</div>
   ${chart&&(full||com)?`<h3>Evolução da quilometragem</h3>${chart}<div style="font-size:9.5px;color:#5b6166">Cada ponto é um serviço registrado; ponto vazado = km estimado.</div>`:''}
   ${hl2.length&&!ofi?`<h3>Destaques de manutenção</h3><ul class="ck">${hl2.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}
@@ -1545,6 +1558,8 @@ document.addEventListener('click',e=>{
   if(el.dataset.del){if(confirmDel(el.dataset.del))return;return}
   if('selall' in el.dataset){const l=sorted().filter(r=>r.type!=='abastecimento'&&r.type!=='km');const all=l.every(r=>sel[r.id]);l.forEach(r=>sel[r.id]=!all);render();return}
   const a=el.dataset.act;
+  if(a==='addad'){const g=id=>(document.getElementById(id)||{}).value||'',pr=numKm(g('ad_p'));if(!pr){toast('Informe o preço pedido do anúncio.');return}(S.vehicle.ads=S.vehicle.ads||[]).push({id:uid(),price:pr,km:numKm(g('ad_k'))||0,date:g('ad_d')||todayIso(),src:g('ad_s').trim()});save();toast('Anúncio adicionado.');render();return}
+  if(a&&a.indexOf('delad:')===0){S.vehicle.ads=(S.vehicle.ads||[]).filter(x=>x.id!==a.slice(6));save();render();return}
   if(a&&a.indexOf('ck:')===0){readForm();toggleChip(+a.slice(3));render();return}
   if(a==='manual'){form.stage='manual';render();return}
   if(a==='restart'){form={tab:form.tab,date:todayIso(),kmOrigin:'manual',fuel:'Gasolina',full:true,photo:null,stage:'start',auto:{}};render();return}
