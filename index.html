@@ -583,9 +583,10 @@ function ckModel(){
    {l:'Registros com km',v:String(rec.length),r:dts.length?`Desde ${fdate(dts[0])}`:'Nenhum ainda',k:rec.length>=6?'ok':rec.length>=3?'wr':'er',go:'hist'},
    {l:'Km atual',v:`${nf(kmAtual())} km`,r:last?`Último registro em ${fdate(last)}`:'',k:dl===null?'nt':dl<=30?'ok':dl<=90?'wr':'er',act:'addkm'}];
   // Desempenho
-  const sC=null,sK=null,sY=null;
+  const R0=refCons(),gl=c.filter(x=>x.fuel==='Gasolina'),avg0=gl.length?gl.reduce((q,x)=>q+x.kml,0)/gl.length:null;
+  const sC=R0&&avg0&&gl.length>=3?clamp(100+2*((avg0/R0.gc-1)*100)):null,sK=null,sY=null;
   const perfRows=[
-   {l:'Consumo',v:cur===null?'Sem dados':nf(cur,1)+' km/l',r:'Sem faixa de referência: só mostramos o que você registrou',k:'nt',act:'ckc'},
+   {l:'Consumo',v:cur===null?'Sem dados':nf(cur,1)+' km/l',r:!R0?'Sem faixa de referência: só mostramos o que você registrou':sC!==null?`Média de ${nf(avg0,1)} km/l (gasolina) contra ${nf(R0.gc,1)} no Inmetro (cidade): ${sC} pontos`:`Referência Inmetro ${nf(R0.gc,1)} km/l (cidade). Faltam tanques cheios de gasolina: ${gl.length} de 3 para pontuar`,k:sC===null?'nt':sC>=90?'ok':sC>=70?'wr':'er',act:'ckc'},
    {l:'Custo por km',v:cp?money(cp.total):'Sem dados',r:'Sem faixa de referência oficial por modelo',k:'nt',act:'ckk'},
    {l:'Km por ano',v:ky===null?'Sem dados':nf(ky)+' km',r:'Sem faixa de referência oficial',k:'nt',act:'ckm'}];
   const ds_=avg([sC,sK,sY]);
