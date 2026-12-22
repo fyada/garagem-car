@@ -396,6 +396,10 @@ function vHome(){
 const FIPE_PESQ=[
  {mk:/civic/i,ver:/exl/i,year:2017,code:'014090-2',value:100076,month:'2026-12',v12:102987,m12:'2025-12',src12:'tabelas FIPE reproduzidas por tabelacarros, tabelafipebrasil e Atos Proteção Veicular',date:'2026-12-21',src:'Webmotors (reprodução da tabela FIPE)',desc:'Honda Civic 2.0 16V Flexone EXL 4P CVT 2017'}];
 const fmtM=m=>m?new Date(m+'-15T12:00:00').toLocaleDateString('pt-BR',{month:'short',year:'numeric'}).replace('.',''):'—';
+function syncDocs(){
+  const v=S.vehicle;if(!v)return;const o=plateDates(v.plate);if(!o)return;v.docs=v.docs||{};const m=v.docs.man||{};
+  ['ipva','lic'].forEach(k=>{if(o[k]&&!m[k])v.docs[k]=o[k]});
+}
 function syncFipe(){
   const v=S.vehicle;if(!v)return;
   const t=(v.make||'')+' '+(v.model||''),ver=(v.version||'')+' '+(v.model||'');
@@ -482,12 +486,11 @@ function vDocs(){
   ${v.crlv?`<div style="border-radius:22px;padding:16px 18px;color:#fff;background:radial-gradient(120% 140% at 100% 0%,rgba(0,210,190,.3) 0%,rgba(0,210,190,0) 55%),linear-gradient(145deg,#1d2124,#0B0D0E);border-bottom:4px solid var(--tq);box-shadow:0 8px 22px rgba(0,0,0,.25)"><div style="font:500 12px Roboto,sans-serif;letter-spacing:.08em;color:#c8c8ce">CRLV DIGITAL</div><div class="row sp" style="align-items:flex-end;margin-top:2px"><span class="big" style="font-size:46px;color:var(--tq)">${v.crlv.exercicio}</span><span style="font:500 13px Roboto,sans-serif;color:#0B0D0E;background:var(--tq);border-radius:999px;padding:4px 12px;margin-bottom:6px">Licenciamento em dia</span></div><div style="font-size:13px;color:#c8c8ce;margin-top:6px">Emitido em ${fdate(v.crlv.emitido)}. O CRLV só sai com o IPVA do ano quitado.</div></div>`:''}
   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${DOCS.map(dcard).join('')}</div>${!edSel?'<div class="mu" style="font-size:12px;text-align:center;margin-top:-4px">Toque num documento para editar a data</div>':''}
   ${editor}${ipvaBox}${hidden}
-  <button class="btn o" data-act="platedocs">Calcular IPVA e licenciamento pelo final da placa</button>
   <div class="card" style="border-radius:20px"><div class="row" style="gap:10px;align-items:center;margin-bottom:8px"><span style="width:34px;height:34px;border-radius:11px;background:var(--tq);display:grid;place-items:center"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#0B0D0E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ico.icoin}</svg></span><div><b style="font-weight:500;font-size:17px">Tabela FIPE</b><div class="mu" style="font-size:12px">Referência de valor do seu carro</div></div></div>
    <div class="g2"><div><label class="l" style="display:block">Valor FIPE</label><div style="min-height:48px;display:flex;align-items:center;font:500 24px Roboto,sans-serif">${f.value?money(f.value).replace(',00',''):'—'}</div></div><div><label class="l" style="display:block">Mês da tabela</label><div class="mu" style="min-height:48px;display:flex;align-items:center;font-size:16px">${f.value&&f.month?new Date(f.month+'-15T12:00:00').toLocaleDateString('pt-BR',{month:'long',year:'numeric'}):'—'}</div></div></div>
    <p class="mu" style="font-size:12px;margin:8px 0 0">${f.value?`Consulta de ${fdate(f.date)} em ${esc(f.src)}: ${esc(f.desc)}, código FIPE ${esc(f.code)}. O valor vem da consulta e não é digitado. No app, a consulta será automática e mensal.`:'Ainda não há consulta da tabela FIPE para este modelo. No app, ela será automática e mensal.'} O valor FIPE não altera o IPVA: ele é calculado pelo valor venal (toque no cartão do IPVA para simular).</p></div>
-  <p class="mu" style="margin:0;font-size:12px">IPVA e licenciamento seguem o calendário de São Paulo pelo final da placa. O seguro depende da sua apólice. Licenciamento 2027: data prevista pelo calendário atual, ainda sem confirmação do Detran.</p>
-  <button class="btn" data-act="savedocs">Salvar</button></div>`;
+  <p class="mu" style="margin:0;font-size:12px">Tudo é salvo ao digitar. IPVA e licenciamento são calculados automaticamente pelo calendário de São Paulo e o final da placa (se você mudar uma data à mão, ela passa a valer no lugar). O seguro depende da sua apólice. Licenciamento 2027: data prevista pelo calendário atual, ainda sem confirmação do Detran.</p>
+</div>`;
 }
 function recRow(r){
   const k=r.type==='abastecimento'?`${nf(r.liters,1)} L de ${r.fuel}${r.full?' · tanque cheio':''}`:esc(r.items||'');
@@ -1522,7 +1525,7 @@ function navKey(n){return (n.v||'-')+'|'+n.view+'|'+(n.ck||'')}
 function navSync(){if(boot||navPop)return;const n=navSnap(),k=navKey(n);if(navLast===null){navLast=k;navStack=[n];try{history.replaceState({gc:0},'')}catch(e){}return}if(k===navLast)return;navLast=k;navStack.push(n);try{history.pushState({gc:navStack.length-1},'')}catch(e){}}
 window.addEventListener('popstate',e=>{if(boot||!navStack.length)return;const i=e.state&&typeof e.state.gc==='number'?e.state.gc:0;if(i>=navStack.length)return;navStack=navStack.slice(0,i+1);const n=navStack[i];navPop=true;try{const cur=S.vehicle?S.garage.find(x=>x.info===S.vehicle):null;if(n.v){if(!cur||cur.id!==n.v)enter(n.v)}else if(cur)leave();view=n.view;if(n.view==='cockpit')ckPage=n.ck||null;if(n.view==='add'&&!form)form=null;navLast=navKey(n);render0();window.scrollTo(0,0)}finally{navPop=false}});
 function render0(){
-  syncFipe();
+  syncFipe();syncDocs();
   const app=$('#app'),tm=toastMsg?`<div class="toast">${esc(toastMsg)}</div>`:'';
   if(boot==='splash'){app.innerHTML=vSplash();return}
   if(boot==='login'){app.innerHTML=vLogin()+tm;return}
@@ -1626,7 +1629,7 @@ document.addEventListener('click',e=>{
   if(a==='newcar'){const g=id=>document.getElementById(id).value.trim();if(!g('m')){toast('Informe o modelo do carro.');return}
     S.garage.push({id:uid(),info:{model:g('m'),version:g('vs'),year:g('y'),plate:g('p').toUpperCase(),km:numKm(g('k')),docs:plateDates(g('p'))||{}},records:[]});save();view='garage';toast('Veículo adicionado.');render();return}
   if(a==='platedocs'){const o=plateDates(S.vehicle.plate);if(!o){toast('Sem calendário para esta placa.');return}S.vehicle.docs=Object.assign({},S.vehicle.docs,o);save();render();toast('Datas calculadas pelo final da placa.');return}
-  if(a==='savedocs'){const g=id=>document.getElementById(id).value;S.vehicle.docs={ipva:g('d_ipva'),lic:g('d_lic'),seguro:g('d_seguro')};{const vv=document.getElementById('vv');if(vv)S.vehicle.venal={value:numKm(vv.value),year:2027,date:todayIso()}}docDraft={};docSel=null;save();view='home';toast('Dados salvos.');render();window.scrollTo(0,0);return}
+  if(a==='savedocs'){const g=id=>document.getElementById(id).value;{const pd=plateDates(S.vehicle.plate)||{},man={};['ipva','lic'].forEach(k=>{if(pd[k]&&g('d_'+k)!==pd[k])man[k]=true});S.vehicle.docs={ipva:g('d_ipva'),lic:g('d_lic'),seguro:g('d_seguro'),man};}{const vv=document.getElementById('vv');if(vv)S.vehicle.venal={value:numKm(vv.value),year:2027,date:todayIso()}}docDraft={};docSel=null;save();view='home';toast('Dados salvos.');render();window.scrollTo(0,0);return}
   if(a==='addrc'){const t=document.getElementById('rt').value.trim();if(!t){toast('Descreva a campanha.');return}(S.vehicle.recalls=S.vehicle.recalls||[]).push({id:uid(),title:t,status:document.getElementById('rs').value});save();toast('Campanha adicionada.');render();return}
   if(a==='rcchecked'){S.vehicle.recallChecked=todayIso();save();toast('Registrado.');render();return}
   if(a==='restore'){S=fresh();save();view='garage';toast('Exemplo restaurado.');render();return}
@@ -1634,7 +1637,15 @@ document.addEventListener('click',e=>{
   if(a==='saverec'){readForm();saveRec();return}
   if(a==='copydoss'){const t=dossText();let ok=false;try{navigator.clipboard.writeText(t).then(()=>toast('Resumo copiado.'),()=>fallbackCopy(t));ok=true}catch(x){}if(!ok)fallbackCopy(t);return}
 });
+function autoSaveDocs(){
+  const g=id=>{const i=document.getElementById(id);return i?i.value:''};const pd=plateDates(S.vehicle.plate)||{},man={};
+  ['ipva','lic'].forEach(k=>{if(pd[k]&&g('d_'+k)!==pd[k])man[k]=true});
+  S.vehicle.docs={ipva:g('d_ipva'),lic:g('d_lic'),seguro:g('d_seguro'),man};
+  const vv=document.getElementById('vv');if(vv)S.vehicle.venal={value:numKm(vv.value),year:2027,date:todayIso()};
+  docDraft={};save();toast('Salvo.');
+}
 document.addEventListener('change',e=>{
+  if(view==='docs'&&e.target.id&&(/^d_(ipva|lic|seguro)$/.test(e.target.id)||e.target.id==='vv')){autoSaveDocs();return}
   if(e.target.dataset.rcst){const r=S.vehicle.recalls.find(x=>x.id===e.target.dataset.rcst);if(r){r.status=e.target.value;save();render()}return}
   if(e.target.id==='imp'&&e.target.files[0]){const fl=e.target.files[0],rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result);if(!d||!Array.isArray(d.garagem)||d.garagem.some(g=>!g||!g.info||!Array.isArray(g.records)))throw 0;
       if(S.garage.length&&!confirm('Isto substitui os dados atuais deste aparelho pelos do arquivo. Continuar?'))return;
