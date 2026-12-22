@@ -391,6 +391,7 @@ function vHome(){
   <button data-go="report" style="all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border-radius:20px;cursor:pointer;color:#fff;background:linear-gradient(135deg,#0B0D0E,#1d2124);border-bottom:4px solid var(--tq)"><span style="flex:none;width:40px;height:40px;border-radius:12px;background:var(--tq);display:grid;place-items:center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#0B0D0E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg></span><span style="flex:1"><b style="display:block;font:500 16px Roboto,sans-serif">Passaporte e relatórios</b><span style="font-size:12px;color:#aab3b9">PDF para venda, anúncio e contratação</span></span><span style="color:var(--tq);font-size:20px">→</span></button>
   <button data-go="warr" style="all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border-radius:20px;cursor:pointer;color:#fff;background:linear-gradient(135deg,#0B0D0E,#1d2124);border-bottom:4px solid var(--tq)"><span style="flex:none;width:40px;height:40px;border-radius:12px;background:var(--tq);display:grid;place-items:center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#0B0D0E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span><span style="flex:1"><b style="display:block;font:500 16px Roboto,sans-serif">Garantias</b><span style="font-size:12px;color:#aab3b9">${(()=>{const W=(S.vehicle.warr||[]).map(wInfo);const a=W.filter(x=>x.k!=='exp').length,b=W.filter(x=>x.k==='soon').length;return W.length?`${a} vigente${a!==1?'s':''}${b?` · ${b} vence${b>1?'m':''} em breve`:''}`:'Guarde certificados e prazos'})()}</span></span><span style="color:var(--tq);font-size:20px">→</span></button>
   <button data-go="alerts" style="all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border-radius:20px;cursor:pointer;color:#fff;background:linear-gradient(135deg,#0B0D0E,#1d2124);border-bottom:4px solid var(--tq)"><span style="flex:none;width:40px;height:40px;border-radius:12px;background:var(--tq);display:grid;place-items:center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#0B0D0E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z"/><path d="M10 21h4"/></svg></span><span style="flex:1"><b style="display:block;font:500 16px Roboto,sans-serif">Alertas e lembretes</b><span style="font-size:12px;color:#aab3b9">${(()=>{const n=alertList().length;return n?`${n} aviso${n>1?'s':''} agora`:'Km, marcos, prazos e documentos'})()}</span></span><span style="color:var(--tq);font-size:20px">→</span></button>
+  <button data-go="agenda" style="all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border-radius:20px;cursor:pointer;color:#fff;background:linear-gradient(135deg,#0B0D0E,#1d2124);border-bottom:4px solid var(--tq)"><span style="flex:none;width:40px;height:40px;border-radius:12px;background:var(--tq);display:grid;place-items:center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#0B0D0E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span><span style="flex:1"><b style="display:block;font:500 16px Roboto,sans-serif">Agenda</b><span style="font-size:12px;color:#aab3b9">${(()=>{const L=agendaItems(),o=L.filter(x=>x.over).length;return L.length?`${L.length} item${L.length>1?'ns':''}${o?`, ${o} atrasado${o>1?'s':''}`:''}`:'Serviços, documentos e cuidados'})()}</span></span><span style="color:var(--tq);font-size:20px">→</span></button>
   <p class="mu" style="font-size:12px;margin:0">Só mostramos referência quando ela vem de fonte oficial para o seu modelo. Sem fonte, o app mostra apenas o que você registrou.</p></div>`;
 }
 const FIPE_PESQ=[
@@ -1385,6 +1386,61 @@ function fireAlerts(){
   const A=alCfg(),L=alertList().filter(x=>!A.sent[x.id]);if(!L.length||(!A.push&&!A.email))return '';
   L.forEach(x=>{A.sent[x.id]=todayIso();if(A.email&&A.mail)A.log.unshift({date:todayIso(),to:A.mail,subject:'Garagem Car: '+x.t,sim:true})});A.log=A.log.slice(0,6);save();
   return A.push?`Aviso: ${L[0].t}${L.length>1?` e mais ${L.length-1}`:''}.`:''}
+
+/* ---------- Agenda e lembretes ---------- */
+const AGC={manutencao:['Manutenção','#00695C'],docs:['Documento','#37474f'],gar:['Garantia','#6d4c41'],rec:['Recall','#c62828'],estetica:CAT.estetica,higienizacao:CAT.higienizacao};
+function agendaItems(){
+  const v=S.vehicle,km=kmAtual(),ky=(custoCalc('a').kmY)||kmPerYear(),T=todayIso(),out=[],H=365;
+  const projD=nk=>(ky&&ky>0&&nk>km)?addDays(T,(nk-km)/ky*365):null;
+  const push=o=>out.push(Object.assign({over:false,date:null,km:null,src:'',what:''},o));
+  if(civicG10()){
+    PLAN.filter(it=>!it.opt).forEach(it=>{
+      const last=S.records.filter(r=>r.type==='servico'&&it.re.test(r.items||'')).sort((a,b)=>b.date.localeCompare(a.date))[0];if(!last)return;
+      const nk=it.km&&last.km?last.km+it.km:null,nd=it.m?addM(last.date,it.m):null,pd=nk?projD(nk):null;
+      const over=!!((nk!==null&&nk<=km)||(nd&&nd<T));
+      const ds=[nd,pd].filter(Boolean).sort(),date=over?((nd&&nd<T)?nd:null):(ds[0]||null);
+      if(!over&&date&&daysLeft(date)>H)return;
+      push({id:'m:'+it.n+':'+(nk||'')+':'+(nd||''),cat:'manutencao',title:it.n,date,km:nk,over,src:it.src+' (último: '+nf(last.km||0)+' km em '+fdate(last.date)+')',basis:'plano do fabricante',what:`Agende ${it.n.toLowerCase()}.`});
+    });
+    const G=cdGrid||10000;let K=(Math.floor(km/G)+1)*G;
+    for(let i=0;i<2;i++,K+=G){const pd=projD(K);if(pd&&daysLeft(pd)>H&&i>0)break;
+      const its=MI.filter(m=>!m.soft&&K%PLAN[m.pi].km===0&&!(m.id==='arref'&&K<200000)).map(m=>m.n);
+      push({id:'k:'+K,cat:'manutencao',title:`Revisão de ${nf(K)} km`,date:pd,km:K,src:'Manual do proprietário Honda Civic 2018, p. 5-7',basis:'plano do fabricante',what:its.length?'Itens previstos: '+its.join(', ').toLowerCase()+'.':'Sem itens previstos no manual para este marco.'});}
+  }
+  DOCS.forEach(d=>{const dt=(v.docs||{})[d[0]];if(!dt)return;const n=daysLeft(dt);if(n>H)return;
+    push({id:'d:'+d[0]+':'+dt,cat:'docs',title:d[1],date:dt,over:n<0,src:d[0]==='seguro'?'Data informada por você':'Calendário de SP pelo final da placa',basis:d[0]==='seguro'?'dado do dono':'calendário oficial',what:d[0]==='ipva'?'Consulte o valor venal no Sivei (Sefaz-SP) e escolha à vista ou parcelado.':d[0]==='lic'?'Confirme IPVA e multas quitados antes de emitir o CRLV.':'Renove ou compare a apólice antes do vencimento.'})});
+  (v.warr||[]).forEach(w=>{const x=wInfo(w);if(x.k==='exp'||x.dl>H)return;
+    push({id:'g:'+w.id+':'+w.end,cat:'gar',title:'Garantia: '+w.item,date:w.end,src:'CDC, arts. 26 e 50 e o certificado informado por você',basis:'dado do dono',what:'Se houver defeito, acione a garantia antes do vencimento, com nota fiscal e certificado.'})});
+  recallState().pe.forEach(r=>push({id:'r:'+r.title,cat:'rec',title:'Recall: '+r.title,over:true,src:'Registro feito por você',basis:'dado do dono',what:'Agende o reparo gratuito na concessionária.'}));
+  const seen={};S.records.filter(r=>r.type==='cuidado'&&r.recur&&r.recur.n).sort((a,b)=>b.date.localeCompare(a.date)).forEach(r=>{
+    if(seen[r.ctype])return;seen[r.ctype]=1;const u=r.recur.u,n=r.recur.n,due=u==='dias'?addDays(r.date,n):u==='semanas'?addDays(r.date,n*7):addM(r.date,n),d=daysLeft(due);if(d>H)return;
+    push({id:'c:'+r.ctype+':'+due,cat:r.cat||'estetica',title:(CARE[r.ctype]||['','Cuidado'])[1],date:due,over:d<0,src:`Repetição definida por você: a cada ${n} ${u} (último em ${fdate(r.date)})`,basis:'definido pelo dono',what:'Repetir o cuidado.'})});
+  const o=x=>x.over?0:x.date?1:2;
+  return out.sort((a,b)=>o(a)-o(b)||(a.date||'9999').localeCompare(b.date||'9999')||(a.km||9e9)-(b.km||9e9));
+}
+function agendaJSON(){
+  const v=S.vehicle,T=todayIso(),it=agendaItems();
+  return JSON.stringify({schema:'garagem-car-agenda/1',generated:T,vehicle:{make:v.make||'',model:v.model||'',version:v.version||'',year:v.year||'',odometer_km:kmAtual()},
+    notes:['Datas calculadas a partir de km são projeções pelo ritmo de uso do dono e mudam conforme ele roda.','basis indica a origem: plano do fabricante, calendário oficial, dado do dono ou definido pelo dono.','Cuidados de estética e higienização não têm intervalo oficial: a repetição é escolha do dono.'],
+    items:it.map(x=>({id:x.id,category:(AGC[x.cat]||['Outro'])[0],title:x.title,status:x.over?'overdue':'upcoming',due_date:x.date,due_km:x.km,basis:x.basis,source:x.src,action:x.what}))},null,2);
+}
+function agendaICS(){
+  const A=alCfg(),ds=s=>s.replace(/-/g,''),esc_=t=>String(t||'').replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\n/g,'\\n'),T=todayIso();
+  const ev=agendaItems().filter(x=>x.date).map(x=>{const d=x.over&&x.date<T?T:x.date,end=addDays(d,1);
+    return ['BEGIN:VEVENT','UID:'+x.id.replace(/[^\w:.-]/g,'_')+'@garagemcar','DTSTAMP:'+ds(T)+'T120000Z','DTSTART;VALUE=DATE:'+ds(d),'DTEND;VALUE=DATE:'+ds(end),'SUMMARY:'+esc_('Garagem Car: '+x.title),'DESCRIPTION:'+esc_(x.what+' Fonte: '+x.src+(x.km?' Km previsto: '+nf(x.km)+'.':'')),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc_(x.title),'TRIGGER:-P'+(A.days||45)+'D','END:VALARM','END:VEVENT'].join('\r\n')});
+  return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Garagem Car//Agenda//PT','CALSCALE:GREGORIAN','X-WR-CALNAME:Garagem Car',...ev,'END:VCALENDAR'].join('\r\n')+'\r\n';
+}
+function vAgenda(){
+  const it=agendaItems(),T=todayIso();
+  const grp=[['Atrasado',x=>x.over],['Próximos 30 dias',x=>!x.over&&x.date&&daysLeft(x.date)<=30],['De 31 a 90 dias',x=>!x.over&&x.date&&daysLeft(x.date)>30&&daysLeft(x.date)<=90],['De 3 a 12 meses',x=>!x.over&&x.date&&daysLeft(x.date)>90],['Sem data (falta histórico de km para projetar)',x=>!x.over&&!x.date]];
+  const card=x=>{const c=AGC[x.cat]||['Outro','#555'],d=x.date?daysLeft(x.date):null,w=x.over?(x.date&&x.date<T?`venceu em ${fdate(x.date)}`:`passou do previsto${x.km?' ('+nf(x.km)+' km)':''}`):x.date?`${fdate(x.date)} (${d===0?'hoje':'em '+d+' dias'})${x.km?' · aos '+nf(x.km)+' km, projeção':''}`:`aos ${nf(x.km)} km`;
+    return `<div class="card" style="border-radius:18px;padding:13px 15px;${x.over?'border:2px solid #c62828':''}"><div class="row sp" style="align-items:flex-start;gap:10px"><b style="font:500 15px Roboto,sans-serif">${esc(x.title)}</b><span class="ch" style="flex:none;background:${c[1]}22;color:${c[1]}">${c[0]}</span></div><div style="font-size:13px;margin-top:4px;color:${x.over?'#c62828':'#1a1c1e'}">${w}</div><div class="mu" style="font-size:12px;margin-top:4px">${esc(x.what)}</div><div class="mu" style="font-size:11px;margin-top:4px">Fonte: ${esc(x.src)}</div></div>`};
+  const body=it.length?grp.map(([t,f])=>{const l=it.filter(f);return l.length?`<h3 style="margin:14px 0 6px">${t} <span class="mu" style="font-weight:400">${l.length}</span></h3>${l.map(card).join('')}`:''}).join(''):'<div class="card empty">Nada na agenda ainda. Registre serviços, documentos e cuidados com repetição para o app montar a agenda.</div>';
+  return hero('Agenda','O que fazer e quando, no seu carro',['home','← Início'])+`<div class="pg" style="padding-top:14px">
+  <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-act="agics" style="flex:1;min-width:150px">Levar ao calendário (.ics)</button><button class="btn o" data-act="agjson" style="flex:1;min-width:150px">Copiar para IA (JSON)</button></div>
+  ${body}
+  <p class="mu" style="font-size:12px;margin-top:14px">A agenda junta o plano do fabricante (${civicG10()?'manual do Civic G10':'indisponível para este modelo'}), documentos, garantias, recalls pendentes e as repetições que você definiu nos cuidados. Datas por km são projeções pelo seu ritmo de uso (${(()=>{const k=custoCalc('a').kmY||kmPerYear();return k?nf(Math.round(k))+' km por ano, últimos 12 meses':'sem histórico suficiente'})()}). O arquivo .ics usa a antecedência escolhida em Alertas e lembretes. Nada é enviado para fora do aparelho.</p></div>`;
+}
 let alPrev=null;
 function vAlerts(){
   const v=S.vehicle,A=alCfg(),L=alertList(),km=kmAtual(),G=cdGrid||10000,K=(Math.floor(km/G)+1)*G;
@@ -1589,7 +1645,7 @@ function render0(){
   if(boot==='login'){app.innerHTML=vLogin()+tm;return}
   if(view==='profile'){app.innerHTML=vProfile()+tm;return}
   if(view==='garage'||view==='newcar'||!S.vehicle){app.innerHTML=(view==='newcar'?vNewCar():vGarage())+tm;return}
-  const body={home:vHome,hist:vHist,add:vAdd,cockpit:vCockpit,dossie:vDossie,docs:vDocs,fipe:vFipe,recalls:vRecalls,report:vReport,prov:vProv,warr:vWarr,alerts:vAlerts}[view]();
+  const body={home:vHome,hist:vHist,add:vAdd,cockpit:vCockpit,dossie:vDossie,docs:vDocs,fipe:vFipe,recalls:vRecalls,report:vReport,prov:vProv,warr:vWarr,alerts:vAlerts,agenda:vAgenda}[view]();
   const t=(k,l,i)=>`<button class="t ${view===k?'on':''}" data-go="${k}">${svg(i)}${l}</button>`;
   const nav=`<nav aria-label="Navegação principal">${t('home','Início','home')}${t('hist','Histórico','hist')}<button class="fab" data-go="add" aria-label="Registrar"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>${t('cockpit','Cockpit','cock')}${t('dossie','Caderneta','doss')}</nav>`;
   app.innerHTML=body+nav+tm;
@@ -1695,6 +1751,8 @@ document.addEventListener('click',e=>{
   if(a==='restore'){S=fresh();save();view='garage';toast('Exemplo restaurado.');render();return}
   if(a&&a.indexOf('redit:')===0){const r=S.records.find(x=>x.id===a.slice(6));if(!r)return;form={tab:r.type==='km'?'km':r.type,editId:r.id,date:r.date,value:r.value?String(r.value).replace('.',','):'',place:r.place||'',cnpj:r.cnpj||'',nfn:r.nfn||'',items:r.type==='km'?'':(r.items||''),km:r.km?String(r.km):'',kmOrigin:r.kmOrigin||'manual',liters:r.liters?String(r.liters).replace('.',','):'',fuel:r.fuel||'Gasolina',full:r.full!==false,photo:r.photo||null,stage:'manual',auto:{}};view='add';render();window.scrollTo(0,0);return}
   if(a==='saverec'){readForm();saveRec();return}
+  if(a==='agjson'){const t=agendaJSON();try{navigator.clipboard.writeText(t).then(()=>toast('Agenda copiada em JSON.'),()=>fallbackCopy(t))}catch(x){fallbackCopy(t)}return}
+  if(a==='agics'){try{const b=new Blob([agendaICS()],{type:'text/calendar'}),url=URL.createObjectURL(b),l=document.createElement('a');l.href=url;l.download='garagem-car-agenda-'+todayIso()+'.ics';document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);toast('Arquivo da agenda gerado.')}catch(x){toast('Não consegui gerar o arquivo.')}return}
   if(a==='copydoss'){const t=dossText();let ok=false;try{navigator.clipboard.writeText(t).then(()=>toast('Resumo copiado.'),()=>fallbackCopy(t));ok=true}catch(x){}if(!ok)fallbackCopy(t);return}
 });
 function autoSaveDocs(){
