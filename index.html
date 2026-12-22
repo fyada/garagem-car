@@ -492,11 +492,25 @@ function vDocs(){
   <p class="mu" style="margin:0;font-size:12px">Tudo é salvo ao digitar. IPVA e licenciamento são calculados automaticamente pelo calendário de São Paulo e o final da placa (se você mudar uma data à mão, ela passa a valer no lugar). O seguro depende da sua apólice. Licenciamento 2027: data prevista pelo calendário atual, ainda sem confirmação do Detran.</p>
 </div>`;
 }
+const CAT={manutencao:['Manutenção','#00695C'],rodagem:['Rodagem','#1565c0'],estetica:['Estética','#8e24aa'],higienizacao:['Higienização','#e65100']};
+const CARE=[['estetica','Lavagem simples'],['estetica','Lavagem completa'],['estetica','Polimento'],['estetica','Cristalização ou vitrificação'],['estetica','Película (insulfilm)'],['estetica','Outro cuidado de estética'],['higienizacao','Higienização interna'],['higienizacao','Higienização do ar-condicionado'],['higienizacao','Higienização de bancos ou couro'],['higienizacao','Outra higienização']];
+const RODAGEM_RE=/pneu|alinhamento|balanceamento|rod[ií]zio/i;
+function catsOf(r){
+  if(r.type==='cuidado')return [r.cat||'estetica'];
+  if(r.type!=='servico')return [];
+  const t=r.items||'',c=[];
+  if(RODAGEM_RE.test(t))c.push('rodagem');
+  const rest=t.split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean).filter(x=>!RODAGEM_RE.test(x));
+  if(!c.length||rest.length)c.push('manutencao');
+  return c;
+}
+const catChips=r=>catsOf(r).map(k=>`<span class="ch" style="background:${CAT[k][1]}22;color:${CAT[k][1]}">${CAT[k][0]}</span>`).join('');
+let hc='todos';
 function recRow(r){
   const k=r.type==='abastecimento'?`${nf(r.liters,1)} L de ${r.fuel}${r.full?' · tanque cheio':''}`:esc(r.items||'');
   return `<div class="card row" style="align-items:flex-start">${r.photo?`<img class="thumb" src="${r.photo}" alt="Foto do registro">`:`<div class="stk ${kmComprovado(r)?'':'e'}">${r.type==='abastecimento'?'⛽':r.type==='cuidado'?'✦':'🔧'}</div>`}
   <div style="flex:1;min-width:0"><div class="mu">${fdate(r.date)}${r.km?' · '+nf(r.km)+' km'+(r.kmOrigin==='estimado'?' (estimado)':''):''}</div><b style="font-weight:500">${k}</b><div class="mu">${esc(r.place||'')}${r.value?' · '+money(r.value):''}</div>
-  <div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap"><span class="ch ${kmComprovado(r)?'c-ok':r.km?'c-wr':'c-nt'}">${kmComprovado(r)?'Km comprovado':r.km?'Km '+(r.kmOrigin==='estimado'?'estimado':'digitado'):'Sem km'}</span><span class="ch ${r.photo?'c-wr':'c-nt'}">${r.photo?'Prova média (foto)':'Autodeclarado'}</span></div></div>
+  <div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap">${r.type==='cuidado'?'':`<span class="ch ${kmComprovado(r)?'c-ok':r.km?'c-wr':'c-nt'}">${kmComprovado(r)?'Km comprovado':r.km?'Km '+(r.kmOrigin==='estimado'?'estimado':'digitado'):'Sem km'}</span>`}<span class="ch ${r.photo?'c-wr':'c-nt'}">${r.photo?'Prova média (foto)':'Autodeclarado'}</span>${catChips(r)}${r.recur&&r.recur.n?`<span class="ch c-nt">Lembrar a cada ${r.recur.n} ${r.recur.u}</span>`:''}</div></div>
   <button class="lk" data-del="${r.id}" aria-label="Apagar registro" style="min-width:44px">Apagar</button></div>`;
 }
 function vHist(){
@@ -508,7 +522,12 @@ function vHist(){
       const r=s.rs[0],cls=s.st==='ok'?'':s.st==='est'?'e':s.st==='now'?'n':'f';
       const fut=s.st==='falta'&&!r&&kmAtual()<s.k,chip=fut?['c-nt','Próxima']:{ok:['c-ok','Carimbada'],est:['c-wr','Km estimado'],now:['c-er','A fazer'],falta:['c-er','Falta']}[s.st];
       return `<div class="card row" ${s.st==='now'?'style="border:2px solid var(--td)"':''}><div style="width:78px;flex:none"><div class="mu" style="font-size:11px">Revisão</div><div class="bn" style="font-size:24px">${nf(s.k)}</div><div class="mu" style="font-size:11px;margin-top:-2px">km</div></div><div class="stk ${cls}"${fut?' style="border:2px dashed #8b9196;color:#5b6166;background:#f3f4f5"':''}>${r?(s.st==='ok'?'✓':'~'):fut?'›':s.st==='now'?'!':'?'}</div><div style="flex:1;min-width:0"><b style="font-weight:500">${r?esc(r.place||'Serviço'):fut?'Ainda não chegou':s.st==='now'?'No ponto agora':'Sem comprovante'}</b><div class="mu">${r?fdate(r.date)+' · '+nf(r.km)+' km'+(s.rs.length>1?' · e mais '+(s.rs.length-1)+(s.rs.length>2?' serviços':' serviço')+' nesta faixa':''):fut?'Faltam '+nf(s.k-kmAtual())+' km':s.st==='now'?'Peça o carimbo':'Nenhum serviço na faixa'}</div></div><span class="ch ${chip[0]}">${chip[1]}</span></div>`}).join('');
-  }else body=sorted().length?sorted().map(recRow).join(''):'<div class="card empty">Sem registros.</div>';
+  }else{
+    const all=sorted().filter(r=>r.type!=='km'),cnt=k=>k==='todos'?all.length:all.filter(r=>catsOf(r).includes(k)).length;
+    const fl=`<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:4px">${[['todos','Tudo'],...Object.keys(CAT).map(k=>[k,CAT[k][0]])].map(([k,t])=>{const on=hc===k;return `<button data-hc="${k}" aria-pressed="${on}" style="all:unset;box-sizing:border-box;cursor:pointer;min-height:40px;padding:0 14px;display:inline-flex;align-items:center;border-radius:20px;font:500 13px Roboto,sans-serif;border:2px solid ${on?'#00695C':'#c9cdd1'};background:${on?'#00695C':'#fff'};color:${on?'#fff':'#1a1c1e'}">${t} ${cnt(k)}</button>`}).join('')}</div>`;
+    const list=hc==='todos'?sorted():sorted().filter(r=>catsOf(r).includes(hc));
+    body=fl+(list.length?list.map(recRow).join(''):'<div class="card empty">Sem registros nesta categoria.</div>');
+  }
   return hero('Histórico','Revisões e registros do seu carro')+`<div class="pg">${seg}${body}<p class="mu">Cada card é uma revisão do plano do manual, de 10.000 em 10.000 km. Entram os serviços feitos de 5.000 km antes a 5.000 km depois. Para ver o que foi feito em cada item, abra a Caderneta.</p></div>`;
 }
 function gauge(v,max,label,sub,big){
@@ -733,16 +752,18 @@ function custoCalc(per){
   const f=rs.filter(r=>r.type==='abastecimento'&&r.km&&+r.value>0).sort((a,b)=>a.km-b.km);
   const fk=f.length>=2&&f[f.length-1].km>f[0].km?f[f.length-1].km-f[0].km:0;
   const fuel=fk?sum(f.slice(1))/fk:null;
+  const cuS=rs.filter(r=>r.type==='cuidado'&&+r.value>0).reduce((a,r)=>a+(+r.value||0),0);
   const man=Rk&&T.n?T.tot/Rk:null;
   const ext12=(C.ext||0)*12,extKm=kmY&&C.ext?ext12/kmY:0;
   const oper=fuel!==null&&man!==null?fuel+man+extKm:null;
   const ven=v.venal&&v.venal.value?Math.round(v.venal.value*4)/100:null;
   const fv=v.fipe&&v.fipe.value?v.fipe.value:null,f12=(v.fipe&&v.fipe.v12)||0,dep=f12&&fv?f12-fv:null;
   const manY=man!==null&&kmY?man*kmY:null,fuelY=fuel!==null&&kmY?fuel*kmY:null;
-  const comp={Combustível:fuelY,Manutenção:manY,IPVA:ven,Licenciamento:C.lic||null,Seguro:C.seg||null,Depreciação:dep};
+  const cuY=cuS&&days?cuS*365/days:null;
+  const comp={Combustível:fuelY,Manutenção:manY,IPVA:ven,Licenciamento:C.lic||null,Seguro:C.seg||null,Depreciação:dep};if(cuY)comp['Cuidados e estética']=cuY;
   const have=Object.entries(comp).filter(([k,x])=>x!==null&&x!==undefined),miss=Object.entries(comp).filter(([k,x])=>x===null||x===undefined).map(e=>e[0]);
   const annual=have.reduce((s,e)=>s+e[1],0)+ext12;
-  return {rs,Rk,span,kmY,T,fuel,fk,man,oper,ven,dep,fv,f12,manY,fuelY,comp,have,miss,annual,ext12,C,nf:f.length,cl,per:days};
+  return {cuS,rs,Rk,span,kmY,T,fuel,fk,man,oper,ven,dep,fv,f12,manY,fuelY,comp,have,miss,annual,ext12,C,nf:f.length,cl,per:days};
 }
 function vCkCusto(){
   const v=S.vehicle,R=refCons(),I=isev(),X=custoCalc(ckPer),C=X.C;
@@ -1134,7 +1155,7 @@ function dossText(){
   L.push('',`Serviços registrados: ${list.length}. Km comprovado em ${kc} deles.`,'Gerado pelo Garagem Car (protótipo), a partir de notas, comprovantes e adesivos fotografados pelo dono.');
   return L.join('\n');
 }
-const REQ={servico:['items','km'],abastecimento:['liters','km'],km:['km']};
+const REQ={servico:['items','km'],abastecimento:['liters','km'],cuidado:[],km:['km']};
 const CHIPS=[
  {n:'Óleo do motor',re:/[óo]leo/i,not:/filtro/i,add:'Óleo 0W-20 (4 L)'},
  {n:'Filtro de óleo',re:/filtro de [óo]leo/i,add:'filtro de óleo'},
@@ -1155,9 +1176,10 @@ function toggleChip(i){
 function vAdd(){
   const f=form||(form={tab:'servico',date:todayIso(),kmOrigin:'manual',fuel:'Gasolina',full:true,photo:null,stage:'start',auto:{}});
   f.stage=f.stage||'start';f.auto=f.auto||{};
-  const tabs=(f.tab==='km'||f.editId)?'':`<div class="seg">${[['servico','Nota de serviço'],['abastecimento','Abastecimento']].map(([k,t])=>`<button class="${f.tab===k?'on':''}" data-tab="${k}">${t}</button>`).join('')}</div>`;
+  const tabs=(f.tab==='km'||f.editId)?'':`<div class="seg">${[['servico','Nota de serviço'],['abastecimento','Abastecimento'],['cuidado','Cuidados']].map(([k,t])=>`<button class="${f.tab===k?'on':''}" data-tab="${k}">${t}</button>`).join('')}</div>`;
   const T={servico:['Fotografe a nota de serviço','A foto fica anexada como comprovante. A leitura automática ainda não existe nesta versão: você digita data, valor, local e itens olhando a nota.','Fotografar a nota','nota','da nota'],
     abastecimento:['Fotografe o comprovante','A foto fica anexada como comprovante. Você digita data, valor, litros e posto olhando o comprovante.','Fotografar o comprovante','comprovante','do comprovante'],
+    cuidado:['Registre o cuidado','Lavagem, polimento, higienização e outros cuidados. A foto é opcional.','Fotografar o comprovante','comprovante','do comprovante'],
     km:['Fotografe o hodômetro','A foto fica anexada e o km vale como comprovado. Digite o número que aparece no painel.','Fotografar o hodômetro','painel','do painel']}[f.tab];
   const inp=`<input id="ph" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none" tabindex="-1" aria-label="${T[2]}"><input id="phg" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none" tabindex="-1" aria-label="Anexar da galeria ou arquivos">`;
   let body;
@@ -1185,14 +1207,20 @@ function vAdd(){
       <div class="card" style="padding:12px 14px"><div style="font:500 14px Roboto,sans-serif;color:#1a1c1e">O que esta nota comprova?</div><div class="mu" style="font-size:12px;margin:2px 0 8px">${civicG10()?'Marque cada item da nota que corresponde ao plano do manual do carro. A sua marcação vale como autodeclarada, e o app confere com os marcos.':'Marque cada item da nota. A sua marcação vale como autodeclarada.'}</div>
       <div style="display:flex;flex-wrap:wrap;gap:8px">${(()=>{const sg=chipSegs(f.items);return CHIPS.map((c,i)=>{const on=chipOn(c,sg);return `<button data-act="ck:${i}" aria-pressed="${on}" style="all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;padding:0 14px;display:inline-flex;align-items:center;border-radius:22px;font:500 13px Roboto,sans-serif;border:2px solid ${on?'#00695C':'#c9cdd1'};background:${on?'#e0f2ef':'#fff'};color:${on?'#00695C':'#1a1c1e'}">${on?'✓ ':''}${c.n}</button>`}).join('')})()}</div>
       <div class="mu" style="font-size:12px;margin-top:8px">Outros itens da nota (pneus, alinhamento, bateria): digite no campo acima.</div></div>${kmf}`;
+    else if(f.tab==='cuidado')fields=`<div><label class="l" for="ct">O que foi feito</label><select id="ct">${['estetica','higienizacao'].map(k=>`<optgroup label="${CAT[k][0]}">${CARE.map((c,i)=>[c,i]).filter(x=>x[0][0]===k).map(([c,i])=>`<option value="${i}" ${String(f.ctype)===String(i)?'selected':''}>${c[1]}</option>`).join('')}</optgroup>`).join('')}</select></div>
+      <div class="g2"><div><label class="l" for="dt">Data</label><input id="dt" type="date" value="${f.date}"></div><div><label class="l" for="vl">Valor (R$, opcional)</label><input id="vl" inputmode="decimal" placeholder="0" value="${esc(f.value||'')}"></div></div>
+      <div><label class="l" for="pl">Local ou profissional (opcional)</label><input id="pl" value="${esc(f.place||'')}"></div>
+      <div><label class="l" for="ob">Observação (opcional)</label><textarea id="ob" placeholder="Produto usado, o que foi incluído">${esc(f.cnote||'')}</textarea></div>
+      <div class="card" style="padding:12px 14px"><div style="font:500 14px Roboto,sans-serif">Lembrar de repetir (opcional)</div><div class="mu" style="font-size:12px;margin:2px 0 8px">Não há intervalo oficial para este tipo de cuidado: você define. O lembrete entra na Agenda, que vem numa próxima versão.</div>
+      <div class="g2"><div><input id="rn" inputmode="numeric" placeholder="0" value="${esc(f.rn||'')}" aria-label="Repetir a cada"></div><div><select id="ru" aria-label="Unidade"><option value="dias" ${f.ru==='dias'?'selected':''}>dias</option><option value="semanas" ${f.ru==='semanas'?'selected':''}>semanas</option><option value="meses" ${(f.ru||'meses')==='meses'?'selected':''}>meses</option></select></div></div></div>`;
     else if(f.tab==='abastecimento')fields=`<div class="g2"><div>${L('dt','date','Data')}<input id="dt" type="date" value="${f.date}"></div><div>${L('vl','value','Valor pago (R$)')}<input id="vl" inputmode="decimal" value="${esc(f.value||'')}"></div></div>
       <div class="g2"><div>${L('li','liters','Litros')}<input id="li" inputmode="decimal" placeholder="38,2" value="${esc(f.liters||'')}"${S_('liters')}></div><div>${L('fu','fuel','Combustível')}<select id="fu"><option ${f.fuel==='Gasolina'?'selected':''}>Gasolina</option><option ${f.fuel==='Etanol'?'selected':''}>Etanol</option></select></div></div>
       <label class="card row"><input id="fl" type="checkbox" ${f.full?'checked':''}><span><b style="font-weight:500">Tanque cheio</b><div class="mu">Necessário para calcular o km/l</div></span></label>
       <div>${L('pl','place','Posto')}<input id="pl" value="${esc(f.place||'')}"></div>${kmf}`;
     else fields=`<div class="g2"><div><label class="l" for="dt">Data</label><input id="dt" type="date" value="${f.date}"></div><div></div></div>${kmf}`;
-    body=`${head}${fields}<button class="btn" data-act="saverec">${f.editId?'Salvar alterações':'Salvar registro'}</button>${f.editId?'':'<button class="btn o" data-act="restart">Refazer a leitura</button>'}`;
+    body=`${head}${fields}<button class="btn" data-act="saverec">${f.editId?'Salvar alterações':'Salvar registro'}</button>${f.editId||f.tab==='cuidado'?'':'<button class="btn o" data-act="restart">Refazer a leitura</button>'}`;
   }
-  return hero(f.tab==='km'?'Atualizar km':'Registrar',f.tab==='km'?'Informe o km atual do painel':'Foto da nota ou do comprovante primeiro')+`<div class="pg">${tabs}${body}<button class="btn o" data-go="home">Cancelar</button></div>`;
+  return hero(f.tab==='km'?'Atualizar km':'Registrar',f.tab==='km'?'Informe o km atual do painel':f.tab==='cuidado'?'Lavagem, polimento e higienização':'Foto da nota ou do comprovante primeiro')+`<div class="pg">${tabs}${body}<button class="btn o" data-go="home">Cancelar</button></div>`;
 }
 let newX=null;
 /* leitura do CRLV digital (PDF com texto), tudo no aparelho */
@@ -1573,13 +1601,14 @@ function shrink(file,cb){
 function readForm(){
   const g=id=>{const e=document.getElementById(id);return e?e.value.trim():''};
   Object.assign(form,{date:g('dt')||form.date,value:g('vl'),place:g('pl'),cnpj:g('cn'),nfn:g('nn'),items:g('it'),km:g('km'),kmOrigin:g('ko')||form.kmOrigin,liters:g('li'),fuel:g('fu')||form.fuel});
+  if(document.getElementById('ct'))Object.assign(form,{ctype:g('ct'),cnote:g('ob'),rn:g('rn'),ru:g('ru')});
   const fl=document.getElementById('fl');if(fl)form.full=fl.checked;
 }
 const num=s=>{const n=parseFloat(String(s).replace(/\./g,'').replace(',','.'));return isNaN(n)?0:n};
 const numKm=s=>{const n=parseInt(String(s).replace(/\D/g,''),10);return isNaN(n)?0:n};
 document.addEventListener('click',e=>{
   const rd=e.target.closest('[data-rcdel]');if(rd){S.vehicle.recalls=S.vehicle.recalls.filter(r=>r.id!==rd.dataset.rcdel);save();render();return}
-  const el=e.target.closest('[data-car],[data-go],[data-act],[data-hv],[data-tab],[data-del],[data-selall],[data-ck],[data-cd],[data-mk],[data-ds]');if(!el)return;
+  const el=e.target.closest('[data-car],[data-go],[data-act],[data-hv],[data-hc],[data-tab],[data-del],[data-selall],[data-ck],[data-cd],[data-mk],[data-ds]');if(!el)return;
   if(form&&view==='add'&&(el.dataset.tab))readForm();
   if(el.dataset.car){enter(el.dataset.car);render();window.scrollTo(0,0);return}
   if(el.dataset.go){pfDel=false;pfDraft=null;pfErr=''}
@@ -1587,11 +1616,12 @@ document.addEventListener('click',e=>{
   if(el.dataset.go&&el.dataset.go.startsWith('ck:')){ckPage=el.dataset.go.slice(3);view='cockpit';render();window.scrollTo(0,0);return}
   if(el.dataset.go){if(el.dataset.go==='add')form=null;if(el.dataset.go==='cockpit')ckPage=null;view=el.dataset.go;render();window.scrollTo(0,0);return}
   if(el.dataset.hv){hv=el.dataset.hv;render();return}
+  if(el.dataset.hc){hc=el.dataset.hc;render();return}
   if(el.dataset.ds){DOCS.forEach(x=>{const i=document.getElementById('d_'+x[0]);if(i)docDraft[x[0]]=i.value});{const vi=document.getElementById('vv');if(vi)docDraft.vv=vi.value}docSel=docSel===el.dataset.ds?null:el.dataset.ds;render();return}
   if(el.dataset.mk){mOpen[el.dataset.mk]=!mOpen[el.dataset.mk];render();return}
   if(el.dataset.cd){const c=el.dataset.cd;if(c[0]==='g')cdGrid=+c.slice(1);else cdTab=c;render();return}
   if(el.dataset.ck){ckOpen=ckOpen===el.dataset.ck?'':el.dataset.ck;render();return}
-  if(el.dataset.tab){form={tab:el.dataset.tab,date:todayIso(),kmOrigin:'manual',fuel:'Gasolina',full:true,photo:null,stage:'start',auto:{}};render();return}
+  if(el.dataset.tab){form={tab:el.dataset.tab,date:todayIso(),kmOrigin:'manual',fuel:'Gasolina',full:true,photo:null,stage:el.dataset.tab==='cuidado'?'manual':'start',auto:{}};render();return}
   if(el.dataset.del){if(confirmDel(el.dataset.del))return;return}
   if('selall' in el.dataset){const l=sorted().filter(r=>r.type!=='abastecimento'&&r.type!=='km');const all=l.every(r=>sel[r.id]);l.forEach(r=>sel[r.id]=!all);render();return}
   const a=el.dataset.act;
@@ -1702,6 +1732,10 @@ function saveRec(){
   if(f.tab==='servico'&&!f.items){toast('Informe pelo menos um item do serviço.');return}
   if(f.tab==='abastecimento'&&(!num(f.liters)||!km)){toast('Informe litros e km para calcular o consumo.');return}
   if(f.tab==='km'&&!km){toast('Informe o km.');return}
+  if(f.tab==='cuidado'){const c=CARE[Number(f.ctype)||0],rn=parseInt(f.rn)||0,note=(f.cnote||'').trim();
+    const base={date:f.date,place:f.place||'',value:num(f.value),items:c[1]+(note?': '+note:''),cat:c[0],ctype:Number(f.ctype)||0,recur:rn?{n:rn,u:f.ru||'meses'}:null,km:0};
+    if(f.editId){const o=S.records.find(x=>x.id===f.editId);if(o){Object.assign(o,base);if(f.photo)o.photo=f.photo;save();form=null;view='hist';toast('Registro atualizado.');render();window.scrollTo(0,0);return}}
+    S.records.push(Object.assign({id:uid(),type:'cuidado',doc:'',nfn:'',cnpj:'',kmOrigin:'manual'},base,{photo:f.photo}));save();form=null;hc='todos';view='hist';hv='linha';toast('Cuidado registrado.');render();window.scrollTo(0,0);return}
   if(km&&km<kmAtual()&&f.tab==='km'){toast(`O km informado é menor que o último registrado (${nf(kmAtual())}).`);return}
   if(f.editId){const o=S.records.find(x=>x.id===f.editId);if(o){Object.assign(o,{date:f.date,place:f.place,value:num(f.value),items:f.tab==='km'?'Atualização de km':f.items,cnpj:f.cnpj||'',nfn:f.nfn||'',km:km||0,kmOrigin:f.kmOrigin,liters:num(f.liters),fuel:f.fuel,full:f.full});if(f.photo)o.photo=f.photo;if(!o.doc&&(f.photo||f.nfn||f.cnpj)){o.doc='nota';o.nfk=f.nfn?'Nota':o.nfk||''}if(o.nfn&&!o.nfk)o.nfk='Nota';save();form=null;view=o.type==='servico'?'dossie':'hist';toast('Registro atualizado.');render();window.scrollTo(0,0);return}}
   const r={id:uid(),type:f.tab==='km'?'km':f.tab,date:f.date,place:f.place,value:num(f.value),items:f.items,cnpj:f.cnpj||'',nfn:f.nfn||'',doc:(f.photo||f.nfn||f.cnpj)?'nota':'',nfk:f.nfn?'Nota':'',km:km||0,kmOrigin:f.kmOrigin,liters:num(f.liters),fuel:f.fuel,full:f.full,photo:f.photo};
