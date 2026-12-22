@@ -1194,13 +1194,43 @@ function vAdd(){
   }
   return hero(f.tab==='km'?'Atualizar km':'Registrar',f.tab==='km'?'Informe o km atual do painel':'Foto da nota ou do comprovante primeiro')+`<div class="pg">${tabs}${body}<button class="btn o" data-go="home">Cancelar</button></div>`;
 }
+let newX=null;
+/* leitura do CRLV digital (PDF com texto), tudo no aparelho */
+async function crlvItems(buf){
+  const lib=await import('./pdf.min.mjs');lib.GlobalWorkerOptions.workerSrc='./pdf.worker.min.mjs';
+  const doc=await lib.getDocument({data:buf}).promise,pg=await doc.getPage(1),tc=await pg.getTextContent();
+  return tc.items.filter(i=>i.str&&i.str.trim()).map(i=>({s:i.str.trim(),x:i.transform[4],y:i.transform[5]}));
+}
+function crlvFields(it){
+  const norm=t=>t.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');
+  const LABS=['PLACA','EXERCICIO','ANO FABRICACAO','ANO MODELO','COR PREDOMINANTE','COMBUSTIVEL','CHASSI','POTENCIA/CILINDRADA','MOTOR','CMT','EIXOS','LOTACAO','CATEGORIA','CAPACIDADE','PESO BRUTO TOTAL','PLACA ANTERIOR / UF','NUMERO DO CRV','CODIGO RENAVAM','CODIGO DE SEGURANCA DO CLA','CAT','NOME','LOCAL','DATA','MARCA / MODELO / VERSAO','ESPECIE / TIPO','CARROCERIA'];
+  const below=(lab,dx)=>{const l=it.find(i=>norm(i.s)===lab);if(!l)return '';
+    const nx=it.filter(i=>i!==l&&Math.abs(i.y-l.y)<3&&i.x>l.x+5&&LABS.includes(norm(i.s))).map(i=>i.x);const lim=nx.length?Math.min(...nx)-2:l.x+(dx||150);
+    const c=it.filter(i=>i!==l&&i.y<l.y-2&&i.y>l.y-70&&i.x>=l.x-6&&i.x<lim).sort((a,b)=>b.y-a.y);
+    if(!c.length)return '';const y0=c[0].y;return c.filter(i=>Math.abs(i.y-y0)<3).sort((a,b)=>a.x-b.x).map(i=>i.s).join(' ').trim()};
+  const mm=below('MARCA / MODELO / VERSAO',260),f={};
+  f.plate=below('PLACA',90);f.exerc=below('EXERCICIO',90);f.anoFab=below('ANO FABRICACAO',90);f.anoMod=below('ANO MODELO',90);
+  f.cor=below('COR PREDOMINANTE',90);f.comb=below('COMBUSTIVEL',110);f.chassi=below('CHASSI',150);f.pot=below('POTENCIA/CILINDRADA',150);f.motor=(below('MOTOR',140).split(/[-\s]/)[0]||'');
+  f.mmv=mm;const all=it.map(i=>i.s).join(' '),e=all.match(/emitido por .*? em (\d{2})\/(\d{2})\/(\d{4})/i);f.emitido=e?e[3]+'-'+e[2]+'-'+e[1]:'';
+  return f;
+}
+
+const cap=t=>String(t||'').toLowerCase().replace(/(^|[\s\/-])(\p{L})/gu,(m,a,b)=>a+b.toUpperCase());
+function crlvToCar(f){
+  if(!/^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(f.plate||'')||!f.mmv)return null;
+  const m=f.mmv.split('/'),mk=m[0].trim(),rest=(m[1]||'').trim().split(/\s+/),model=rest.shift()||'';
+  const comb=/alcool.*gasolina|gasolina.*alcool/i.test(f.comb||'')?'Flex (álcool/gasolina)':cap(f.comb);
+  return {make:cap(mk),model:cap(model),version:rest.join(' ').toUpperCase(),year:f.anoMod||f.anoFab||'',plate:f.plate,color:cap(f.cor),fuelType:comb,power:f.pot||'',motor:f.motor||'',chassi:/^[A-HJ-NPR-Z0-9]{17}$/i.test(f.chassi||'')?f.chassi.toUpperCase():'',crlv:f.exerc?{exercicio:Number(f.exerc),emitido:f.emitido||''}:null};
+}
 function vNewCar(){
   return `<div class="pg" style="padding-top:20px"><h1 style="font-size:24px">Adicionar veículo</h1>
+  <div class="card" style="border-radius:18px;border:1.5px solid var(--tq)"><b style="font-weight:500;font-size:16px">Cadastrar pelo CRLV digital</b><p class="mu" style="font-size:12px;margin:4px 0 10px;line-height:1.4">Anexe o PDF do CRLV digital (Carteira Digital de Trânsito ou gov.br). A leitura é feita neste aparelho: o arquivo não é enviado nem guardado. O app usa marca, modelo, versão, ano, placa, cor, combustível, motor, chassi e exercício. <b>Não guarda</b> nome, CPF nem Renavam.</p>
+  <label class="btn" for="crlvf" style="display:block;text-align:center;cursor:pointer">Anexar PDF do CRLV</label><input id="crlvf" type="file" accept="application/pdf" style="display:none"><div id="crlvMsg" class="mu" style="font-size:12px;margin-top:8px"></div></div>
   <div><label class="l" for="m">Modelo</label><input id="m" placeholder="Honda Civic G10"></div>
   <div class="g2"><div><label class="l" for="vs">Versão</label><input id="vs" placeholder="EXL 2.0 CVT"></div><div><label class="l" for="y">Ano</label><input id="y" inputmode="numeric" placeholder="2017"></div></div>
-  <div class="g2"><div><label class="l" for="p">Placa</label><input id="p" placeholder="ABC1D23"></div><div><label class="l" for="k">Km atual</label><input id="k" inputmode="numeric" placeholder="80000"></div></div>
+  <div class="g2"><div><label class="l" for="p">Placa</label><input id="p" placeholder="ABC1D23"></div><div><label class="l" for="k">Km atual</label><input id="k" inputmode="numeric" placeholder="0"></div></div>
   <button class="btn" data-act="newcar">Salvar veículo</button><button class="btn o" data-go="garage">Cancelar</button>
-  <p class="mu">No app real, a placa preenche os dados do modelo automaticamente.</p></div>`;
+  <p class="mu">No app real, a placa preenche os dados do modelo automaticamente. O CRLV não traz o km: informe o km atual.</p></div>`;
 }
 /* ---------- abertura e login ---------- */
 let boot='splash',bio=null,pwShow=false,bioRem=true,lgErr='';
@@ -1627,7 +1657,7 @@ document.addEventListener('click',e=>{
   if(a==='tyrecheck'){S.vehicle.tyreCheck=todayIso();save();toast('Calibragem registrada.');render();return}
   if(a==='addkm'){form={tab:'km',date:todayIso(),kmOrigin:'manual',fuel:'Gasolina',full:true,photo:null,stage:'start',auto:{}};view='add';render();return}
   if(a==='newcar'){const g=id=>document.getElementById(id).value.trim();if(!g('m')){toast('Informe o modelo do carro.');return}
-    S.garage.push({id:uid(),info:{model:g('m'),version:g('vs'),year:g('y'),plate:g('p').toUpperCase(),km:numKm(g('k')),docs:plateDates(g('p'))||{}},records:[]});save();view='garage';toast('Veículo adicionado.');render();return}
+    const ex=(newX&&newX.plate===g('p').toUpperCase())?newX:{};S.garage.push({id:uid(),info:Object.assign({},ex,{model:g('m'),version:g('vs'),year:g('y'),plate:g('p').toUpperCase(),km:numKm(g('k')),docs:plateDates(g('p'))||{}}),records:[]});newX=null;save();view='garage';toast('Veículo adicionado.');render();return}
   if(a==='platedocs'){const o=plateDates(S.vehicle.plate);if(!o){toast('Sem calendário para esta placa.');return}S.vehicle.docs=Object.assign({},S.vehicle.docs,o);save();render();toast('Datas calculadas pelo final da placa.');return}
   if(a==='savedocs'){const g=id=>document.getElementById(id).value;{const pd=plateDates(S.vehicle.plate)||{},man={};['ipva','lic'].forEach(k=>{if(pd[k]&&g('d_'+k)!==pd[k])man[k]=true});S.vehicle.docs={ipva:g('d_ipva'),lic:g('d_lic'),seguro:g('d_seguro'),man};}{const vv=document.getElementById('vv');if(vv)S.vehicle.venal={value:numKm(vv.value),year:2027,date:todayIso()}}docDraft={};docSel=null;save();view='home';toast('Dados salvos.');render();window.scrollTo(0,0);return}
   if(a==='addrc'){const t=document.getElementById('rt').value.trim();if(!t){toast('Descreva a campanha.');return}(S.vehicle.recalls=S.vehicle.recalls||[]).push({id:uid(),title:t,status:document.getElementById('rs').value});save();toast('Campanha adicionada.');render();return}
@@ -1645,6 +1675,12 @@ function autoSaveDocs(){
   docDraft={};save();toast('Salvo.');
 }
 document.addEventListener('change',e=>{
+  if(e.target.id==='crlvf'&&e.target.files[0]){const fl=e.target.files[0],msg=document.getElementById('crlvMsg'),say=t=>{if(msg)msg.textContent=t};say('Lendo o PDF…');
+    fl.arrayBuffer().then(b=>crlvItems(new Uint8Array(b))).then(it=>{const car=crlvToCar(crlvFields(it));if(!car){say('Não reconheci este PDF como CRLV digital. Preencha à mão ou tente o PDF baixado da Carteira Digital de Trânsito.');return}
+      newX={make:car.make,color:car.color,fuelType:car.fuelType,power:car.power,motor:car.motor,chassi:car.chassi,crlv:car.crlv,plate:car.plate};
+      const set=(id,v)=>{const i=document.getElementById(id);if(i)i.value=v};set('m',car.make+' '+car.model);set('vs',car.version);set('y',car.year);set('p',car.plate);
+      say('Lido do CRLV: '+car.make+' '+car.model+' '+car.version+', '+car.year+', placa '+car.plate+(car.color?', '+car.color:'')+(car.fuelType?', '+car.fuelType:'')+(car.crlv?', exercício '+car.crlv.exercicio:'')+'. Confira os campos abaixo e informe o km atual.')})
+    .catch(()=>say('Não consegui ler este PDF. Preencha à mão.'));e.target.value='';return}
   if(view==='docs'&&e.target.id&&(/^d_(ipva|lic|seguro)$/.test(e.target.id)||e.target.id==='vv')){autoSaveDocs();return}
   if(e.target.dataset.rcst){const r=S.vehicle.recalls.find(x=>x.id===e.target.dataset.rcst);if(r){r.status=e.target.value;save();render()}return}
   if(e.target.id==='imp'&&e.target.files[0]){const fl=e.target.files[0],rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result);if(!d||!Array.isArray(d.garagem)||d.garagem.some(g=>!g||!g.info||!Array.isArray(g.records)))throw 0;
