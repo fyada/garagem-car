@@ -1653,20 +1653,23 @@ function vProfile(){
     ${(u.diary||[]).slice(0,5).map(d=>`<div style="font-size:12px;padding:8px 0;border-top:1px solid #e3e6e8"><span class="mu">${fdate(d.date)}</span><div style="font-size:13px">${esc(d.text)}</div></div>`).join('')}</div>
    <div class="row sp" style="padding:4px 2px"><button class="lk" data-act="logout">Sair deste aparelho</button><span class="mu" style="font-size:11px">Garagem Car · versão de teste</span></div></div>`;
 }
+let pendingCar=null;
 function vGarage(){
   const cards=S.garage.map(g=>withCar(g,()=>{
     const pend=pendencias().filter(p=>p.s!=='ok').length,c=consumo(),last=sorted().find(r=>r.type==='servico');
     const ph=carPhoto(g.info),M=ckModel(),T=M.total!==null?TIERS[tierOf(M.total)]:null;
     const bg=ph?`background:linear-gradient(0deg,rgba(11,13,14,.97) 0%,rgba(11,13,14,.8) 38%,rgba(11,13,14,0) 62%),url(${ph}) center top/cover no-repeat;min-height:330px;`:'background:var(--bk);';
     const glass='background:rgba(255,255,255,.14);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:4px 11px;font:500 12px Roboto,sans-serif;color:#fff;display:inline-flex;align-items:center;gap:6px';
-    return `<button class="card" data-car="${g.id}" style="${bg}text-align:left;border:0;cursor:pointer;color:#fff;border-radius:24px;border-bottom:4px solid var(--tq);display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;box-shadow:0 10px 28px rgba(0,0,0,.28)">
+    const pd=pendingCar===g.id,nrec=(g.records||[]).length;
+    return `<div class="card" role="button" tabindex="0" data-car="${g.id}" style="position:relative;${bg}text-align:left;border:0;cursor:pointer;color:#fff;border-radius:24px;border-bottom:4px solid var(--tq);display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;box-shadow:0 10px 28px rgba(0,0,0,.28)">
       <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:auto;padding-bottom:110px">${T?`<span style="${glass}"><span style="width:9px;height:9px;border-radius:50%;background:${T.c}"></span>${T.n} · ${M.total}</span>`:''}<span style="${glass}"><span style="width:9px;height:9px;border-radius:50%;background:${pend?'#f2b84b':'#00D2BE'}"></span>${pend?pend+(pend>1?' pendências':' pendência'):'Tudo em dia'}</span></div>
       <span class="bn" style="font-size:34px;line-height:1">${esc(g.info.model)}</span>
       <div style="font-size:13px;color:#e6e6e9;margin-top:2px">${esc(g.info.version||'')} ${g.info.year?'· '+esc(g.info.year):''} ${g.info.plate?'· '+esc(g.info.plate):''}</div>
       <div class="row" style="margin-top:12px;gap:18px;align-items:flex-end"><div><span class="big" style="font-size:40px">${nf(kmAtual())}</span> <span style="font-size:13px">km</span></div>
       <div style="font-size:12px;color:#c8c8ce">${c.length?'<b style="color:#fff;font-weight:500">'+nf(c[c.length-1].kml,1)+' km/l</b><br>consumo':'sem consumo ainda'}</div>
       <div style="font-size:12px;color:#c8c8ce">${last?'<b style="color:#fff;font-weight:500">'+fdate(last.date)+'</b><br>último serviço':'sem serviço ainda'}</div></div>
-      <div style="margin-top:12px;font:500 14px Roboto,sans-serif;color:#00D2BE">Abrir prontuário →</div></button>`}));
+      <div style="margin-top:12px;font:500 14px Roboto,sans-serif;color:#00D2BE">Abrir prontuário →</div>
+      <span data-act="delcar:${g.id}" role="button" tabindex="0" aria-label="Excluir veículo ${esc(g.info.model)}" style="position:absolute;bottom:14px;right:16px;display:flex;align-items:center;gap:5px;padding:${pd?'6px 11px':'6px'};border-radius:999px;background:${pd?'#d93025':'rgba(255,255,255,.12)'};color:${pd?'#fff':'#c8c8ce'};font:500 11px Roboto,sans-serif;cursor:pointer"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>${pd?`Excluir e apagar ${nrec} registros? Toque de novo`:''}</span></div>`}));
   return `<div class="hd" style="border-radius:0 0 28px 28px"><div class="row sp"><div><div style="font-size:13px;color:#c8c8ce">Olá, ${esc(S.user.name)}</div><h1 class="big" style="font-size:44px">Minha garagem</h1></div><button class="stk" data-go="profile" style="width:44px;height:44px;background:#fff;border-color:#fff;color:#0B0D0E;font-size:20px;cursor:pointer;padding:0" aria-label="Abrir perfil de ${esc(S.user.name)}">${esc((S.user.name||'V')[0].toUpperCase())}</button></div></div>
   <div class="pg">${cards.join('')}
   <button class="card row" data-go="newcar" style="border:2px dashed var(--td);box-shadow:none;background:transparent;cursor:pointer;justify-content:center;min-height:72px;color:var(--tt);font:500 16px Roboto,sans-serif">+ Adicionar veículo</button>
@@ -1796,6 +1799,7 @@ document.addEventListener('click',e=>{
   if(a==='addrc'){const t=document.getElementById('rt').value.trim();if(!t){toast('Descreva a campanha.');return}(S.vehicle.recalls=S.vehicle.recalls||[]).push({id:uid(),title:t,status:document.getElementById('rs').value});save();toast('Campanha adicionada.');render();return}
   if(a==='rcchecked'){S.vehicle.recallChecked=todayIso();save();toast('Registrado.');render();return}
   if(a==='restore'){S=fresh();save();view='garage';toast('Exemplo restaurado.');render();return}
+  if(a&&a.indexOf('delcar:')===0){const id=a.slice(7);if(pendingCar===id){const i=S.garage.findIndex(x=>x.id===id);if(i>=0)S.garage.splice(i,1);pendingCar=null;if(S.vehicle&&!S.garage.some(x=>x.info===S.vehicle)){S.vehicle=null;S.records=[]}save();toast('Veículo excluído.');render()}else{pendingCar=id;toast('Isso apaga o veículo e todos os registros dele neste aparelho. Toque de novo para confirmar.');render();setTimeout(()=>{if(pendingCar===id){pendingCar=null;if(view==='garage')render()}},5000)}return}
   if(a&&a.indexOf('redit:')===0){const r=S.records.find(x=>x.id===a.slice(6));if(!r)return;form={tab:r.type==='km'?'km':r.type,editId:r.id,date:r.date,value:r.value?String(r.value).replace('.',','):'',place:r.place||'',cnpj:r.cnpj||'',nfn:r.nfn||'',items:r.type==='km'?'':(r.items||''),km:r.km?String(r.km):'',kmOrigin:r.kmOrigin||'manual',liters:r.liters?String(r.liters).replace('.',','):'',fuel:r.fuel||'Gasolina',full:r.full!==false,photo:r.photo||null,stage:'manual',auto:{}};view='add';render();window.scrollTo(0,0);return}
   if(a==='saverec'){readForm();saveRec();return}
   if(a==='agjson'){const t=agendaJSON();try{navigator.clipboard.writeText(t).then(()=>toast('Agenda copiada em JSON.'),()=>fallbackCopy(t))}catch(x){fallbackCopy(t)}return}
