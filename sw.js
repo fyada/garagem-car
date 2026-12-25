@@ -1,4 +1,4 @@
-const V='garagemcar-v18';
+const V='garagemcar-v19';
 const FILES=['./','index.html','manifest.webmanifest','fonts.css','bebas-neue-latin-400-normal.woff2','roboto-latin-400-normal.woff2','roboto-latin-500-normal.woff2','roboto-latin-700-normal.woff2','icon-192.png','icon-512.png','maskable-512.png','pdf.min.mjs','pdf.worker.min.mjs'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});

@@ -417,18 +417,21 @@ function getMkt(){
   const v=S.vehicle||{},t=(v.make||'')+' '+(v.model||''),ver=(v.version||'')+' '+(v.model||'');
   return MKT_PESQ.find(x=>x.mk.test(t)&&x.ver.test(ver)&&Number(v.year)===x.year)||null;
 }
+/* Valor sugerido: FIPE ajustada só pelo km contra o esperado pela idade. Inclinação de 0,08% por 1% de km (derivada da Mobiauto, carros 2021: +2,69% com 25 a 35 mil km, +4,57% com menos de 25 mil km, -3,03% acima da média), limite de ±5%. Hipótese simples; não considera conservação nem versão. */
+const KM_PRECO={slope:.0008,cap:.05,src:'Mobiauto (2021, modelos populares): carros com pouco km valem de 2,7% a 4,6% mais; muito rodados, cerca de 3% menos'};
+function valorSug(){const fp=Number(((S.vehicle||{}).fipe||{}).value)||0;if(!fp)return null;const K=kmMercado();if(K.pc===null)return {v:fp,adj:0,pc:null,fp};const adj=Math.max(-KM_PRECO.cap,Math.min(KM_PRECO.cap,-K.pc*KM_PRECO.slope));return {v:Math.round(fp*(1+adj)),adj,pc:K.pc,fp,exp:K.exp,km:K.km}}
 function mktRuler(sug,fp){
   const m=getMkt(),DK='border-radius:22px;color:#fff;background:radial-gradient(110% 120% at 0% 0%,rgba(0,210,190,.16) 0%,rgba(0,210,190,0) 55%),linear-gradient(145deg,#1d2124,#0B0D0E);padding:16px;box-shadow:0 8px 22px rgba(0,0,0,.22)';
   if(!m)return `<div style="${DK}"><h2 style="font-size:17px;margin-bottom:4px">Onde seu carro se posiciona</h2><div style="color:#9aa3a8">Ainda não há pesquisa de mercado para este modelo. No app, ela será automática e mensal.</div></div>`;
   const lo=Math.min(m.min,fp,sug)-1500,hi=Math.max(m.max,fp,sug)+1500,P=v=>((v-lo)/(hi-lo)*100).toFixed(2)+'%';
   const inside=sug>=m.p25&&sug<=m.p75,below=sug<m.p25,
-    chip=inside?['#00D2BE','Na faixa mais comum']:below?['#f2b84b','Abaixo da faixa comum']:['#f2b84b','Acima da faixa comum'];
+    dv=Math.round((sug/fp-1)*1000)/10,chip=['#9aa3a8',(dv>=0?'+':'')+String(dv).replace('.',',')+'% sobre a FIPE'];
   const R=v=>money(v).replace(',00','');
   const lab=(l,t,c)=>`<div style="position:absolute;left:${P(l)};transform:translateX(-50%);white-space:nowrap;font:500 11px Roboto,sans-serif;color:${c}">${t}</div>`;
   const stat=(t,v,sub,c)=>`<div style="flex:1;min-width:0;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:9px 10px"><div style="font-size:11px;color:#9aa3a8;letter-spacing:.04em">${t}</div><div style="font:500 15px Roboto,sans-serif;color:${c||'#fff'};margin-top:2px">${v}</div>${sub?`<div style="font-size:11px;color:#9aa3a8">${sub}</div>`:''}</div>`;
   return `<div style="${DK}"><div class="row sp" style="gap:8px;align-items:flex-start"><h2 style="font-size:17px;margin:0">Onde seu carro se posiciona</h2><span style="flex:none;font:500 11px Roboto,sans-serif;color:${chip[0]};border:1.5px solid ${chip[0]};border-radius:999px;padding:3px 10px">${chip[1]}</span></div>
-  <div style="position:relative;height:104px;margin:6px 8px 0" role="img" aria-label="Régua de preços: valor informado ${R(sug)}, mediana dos anúncios ${R(m.med)}, de ${R(m.min)} a ${R(m.max)}">
-    <div style="position:absolute;left:${P(sug)};top:4px;transform:translateX(-50%);font:500 11px Roboto,sans-serif;color:#0B0D0E;background:#00D2BE;border-radius:8px;padding:2px 8px;white-space:nowrap;box-shadow:0 0 14px rgba(0,210,190,.6)">Valor · ${R(sug)}</div>
+  <div style="position:relative;height:104px;margin:6px 8px 0" role="img" aria-label="Régua de preços: valor sugerido ${R(sug)}, mediana dos anúncios ${R(m.med)}, de ${R(m.min)} a ${R(m.max)}">
+    <div style="position:absolute;left:${P(sug)};top:4px;transform:translateX(-50%);font:500 11px Roboto,sans-serif;color:#0B0D0E;background:#00D2BE;border-radius:8px;padding:2px 8px;white-space:nowrap;box-shadow:0 0 14px rgba(0,210,190,.6)">Sugerido · ${R(sug)}</div>
     <div style="position:absolute;left:${P(sug)};top:24px;width:2px;height:26px;background:#00D2BE;margin-left:-1px"></div>
     <div style="position:absolute;left:0;right:0;top:46px;height:14px;border-radius:7px;background:rgba(255,255,255,.1)"></div>
     <div style="position:absolute;left:${P(m.min)};width:calc(${P(m.max)} - ${P(m.min)});top:46px;height:14px;border-radius:7px;background:rgba(0,210,190,.28)"></div>
@@ -449,8 +452,8 @@ function vFipe(){
    <div style="font:500 12px Roboto,sans-serif;letter-spacing:.08em;color:#c8c8ce">TABELA FIPE (CONSULTA)</div>
    <div class="big" style="font-size:60px;color:var(--tq);margin-top:4px;white-space:nowrap">${fp?money(fp).replace(',00',''):'R$ 0'}</div>
    <div style="font-size:13px;color:#c8c8ce;margin-top:8px">${mes?'Mês da tabela: '+mes+' · código '+esc((v.fipe||{}).code||'—'):'Sem consulta FIPE para este modelo'}</div></div>
-  ${fp?mktRuler(fp,fp):''}
-  <p class="mu" style="margin:0">O valor vem de consulta na internet (data e fonte na tela Documentação). O app não calcula valor sugerido nem faz ajuste por km ou histórico, porque não há fonte oficial para esses percentuais. Anúncios são preço pedido, não preço de venda. Não é avaliação.</p>
+  ${fp?(()=>{const V=valorSug();return `<div class="card" style="border-radius:20px"><div class="row sp"><b style="font-weight:500">Valor sugerido</b><span class="big" style="font-size:26px">${money(V.v).replace(',00','')}</span></div><p class="mu" style="font-size:12px;margin:6px 0 0;line-height:1.45">${V.pc===null?'Sem o ano do veículo, o app mostra a própria FIPE.':`FIPE ${money(V.fp).replace(',00','')} ${V.adj>=0?'mais':'menos'} ${String(Math.abs(Math.round(V.adj*1000)/10)).replace('.',',')}% pelo km: ${nf(V.km)} km contra cerca de ${nf(V.exp)} esperados pela idade (${Math.abs(V.pc)}% ${V.pc<=0?'abaixo':'acima'}).`}</p></div>`})()+mktRuler(valorSug().v,fp):''}
+  <p class="mu" style="margin:0">Estimativa, não é avaliação. O ajuste leva em conta só o km (conservação, versão e opcionais não entram). Base: km esperado pela idade (KBB Brasil, 2019) e efeito do km no preço (${KM_PRECO.src}); inclinação de 0,08% por 1% de km, limitada a 5% para mais ou para menos, é cálculo do app a partir desses dados. Anúncios são preço pedido, não preço de venda.</p>
   <button class="btn o" data-go="docs">Ver documentos</button></div>`;
 }
 const RST={pendente:['er','Pendente'],realizado:['ok','Realizado'],naoafeta:['ok','Não afeta meu carro'],naover:['wr','Não verificado']};
